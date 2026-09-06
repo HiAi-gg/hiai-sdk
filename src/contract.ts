@@ -1,6 +1,6 @@
 /**
  * Team 2 — Project machine contract
- * Schema / package version: 0.1.0
+ * Schema / wire version: 0.1.0. Package 0.1.1 adds InMemoryOperationStore.latest() only.
  *
  * Handshake of Teams 1/2/4 is encoded here. Do not fork copies into
  * Kit / Post / Admin / each site. Canonical package home:

@@ -1,9 +1,9 @@
 {
   "name": "@hiai-gg/project-machine-contract",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
-  "description": "Shared ProjectCapabilities, operations, receipts, ApprovalBinding, and M2M wire. Ratified 0.1.0.",
+  "description": "Shared ProjectCapabilities, operations, receipts, ApprovalBinding, and M2M wire. Wire/schema 0.1.0; package 0.1.1 adds InMemoryOperationStore.latest().",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/HiAi-gg/project-machine-contract.git"

@@ -66,6 +66,12 @@ describe("project machine contract 0.1.0", () => {
 		expect(websCaps.contractVersion).toBe("0.1.0");
 	});
 
+	test("InMemoryOperationStore.latest is additive and does not change the wire version", () => {
+		const store = new InMemoryOperationStore(websCaps);
+		expect(store.latest()).toBeUndefined();
+		expect(PROJECT_MACHINE_CONTRACT_VERSION).toBe("0.1.0");
+	});
+
 	test("A3 canonical discover URL is GET /api/v1/project-capabilities", () => {
 		expect(PROJECT_CAPABILITIES_PATH).toBe("/api/v1/project-capabilities");
 		expect(FORBIDDEN_SHARED_DISCOVER_PATH).toBe("/api/capabilities");

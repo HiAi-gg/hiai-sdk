@@ -49,7 +49,7 @@ export class InMemoryOperationStore {
 		return this.byId.get(operationId)?.receipt;
 	}
 
-	/** Newest accepted receipt, if any. Admin/consumer last-operation probe. */
+	/** Newest accepted receipt, if any. Package 0.1.1 helper; not a wire change. */
 	latest(): OperationReceipt | undefined {
 		let newest: OperationReceipt | undefined;
 		for (const stored of this.byId.values()) {
