@@ -1,8 +1,22 @@
 # `@hiai-gg/project-machine-contract`
 
-Wire/schema stays ratified **`0.1.0`** (`PROJECT_MACHINE_CONTRACT_VERSION`). Package **`0.1.1`** (`v0.1.1`) only adds `InMemoryOperationStore.latest()` — do not retag `v0.1.0`. Canonical home: `/mnt/data/projects/project-machine-contract` · GitHub `HiAi-gg/project-machine-contract` (private). Do not fork copies into `webs`, `hiai-kit`, `hiai-admin`, or `hiai-post`.
+Wire/schema stays ratified **`0.1.0`** (`PROJECT_MACHINE_CONTRACT_VERSION`). Package **`0.1.3`** adds HMAC approval proofs, `isRejected`, and the fail-closed approval trust boundary (`PROJECT_MACHINE_TRUST_MODE`); `0.1.1` (`v0.1.1`) only added `InMemoryOperationStore.latest()` — never retag an existing version. Canonical home: `/mnt/data/projects/project-machine-contract` · GitHub `HiAi-gg/project-machine-contract` (private). Do not fork copies into `webs`, `hiai-kit`, `hiai-admin`, or `hiai-post`.
 
-Consume `file:../project-machine-contract` (this tree = 0.1.1). Pin `github:HiAi-gg/project-machine-contract#v0.1.1` when you need `latest()`, or `#v0.1.0` when you only need the ratified wire. Do not depend on untagged `main`.
+## Pinning
+
+| Where | Pin | Why |
+|---|---|---|
+| DEV-01 trees (`webs`, `croco`, `hiai-kit`, `hiai-post`, `hiai-admin`, `expatflow`) | `"file:../project-machine-contract"` (relative to the consumer's `package.json`) | Same working tree, no publish step; `bun install --frozen-lockfile` stays reproducible because the lockfile records the resolved file path, not a hash. |
+| Release / Coolify / any host that is not DEV-01 | `"github:HiAi-gg/project-machine-contract#v0.1.3"` | Immutable annotated tag on the reviewed SHA. Never `#main`, never a floating branch. |
+
+Release procedure for a new pin (one concern per step, no push from DEV-01 automation):
+
+1. Land the contract commits on `main`; `bun install --frozen-lockfile && bun run typecheck && bun test` must pass in a clean `git archive` of `HEAD` (see `isolated-build-pack` evidence in the launch manifest).
+2. Bump `version` in `package.json` in its own commit; create the annotated tag `v<version>` on that commit locally.
+3. **Push is a human action** (repo owner, GitHub `HiAi-gg`): `git push origin main v<version>`. Until the tag is on GitHub the `github:#v<version>` pin is *not installable* anywhere except DEV-01, and consumers must keep `file:`.
+4. Consumers switch `file:` → `github:#v<version>` in their release branch only, run `bun install` (lockfile changes), commit `package.json` + `bun.lock` together, then re-run their own lint/typecheck/test/build.
+
+Runtime version check: `PROJECT_MACHINE_CONTRACT_VERSION` (wire) is what services negotiate; the package version only tracks the TypeScript surface.
 
 Handshake of Teams 1/2/4 is encoded in `src/contract.ts`.
 
