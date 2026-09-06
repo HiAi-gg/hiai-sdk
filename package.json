@@ -1,9 +1,9 @@
 {
   "name": "@hiai-gg/project-machine-contract",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "type": "module",
-  "description": "Shared ProjectCapabilities, operations, receipts, ApprovalBinding, and M2M wire. Wire/schema 0.1.0; package 0.1.2 adds stable fingerprints and HMAC approval proof.",
+  "description": "Shared ProjectCapabilities, operations, receipts, ApprovalBinding, and M2M wire. Wire/schema 0.1.0; package 0.1.3 adds stable fingerprints, HMAC approval proof, isRejected, and the PROJECT_MACHINE_TRUST_MODE boundary.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/HiAi-gg/project-machine-contract.git"
@@ -18,5 +18,9 @@
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.1",
+    "typescript": "^6.0.3"
   }
 }
