@@ -1,0 +1,204 @@
+import {
+	type IdempotencyDecision,
+	type OperationReceipt,
+	type OperationRequest,
+	type OperationStatus,
+	type ProjectCapabilities,
+	type ProjectError,
+	approvalMatchesRequest,
+	canonicalPayload,
+	isOpaqueRevision,
+	isTerminalReceipt,
+	payloadConflict,
+	rejectNumericRevision,
+	requiredScopeForOperation,
+	type MachineScope,
+} from "./contract";
+
+export type StoredOperation = {
+	readonly request: OperationRequest;
+	receipt: OperationReceipt;
+	readonly payloadCanon: string;
+};
+
+export type ResourceRevisionLookup = (resource: { type: string; id: string }) => string | undefined;
+
+export class InMemoryOperationStore {
+	private readonly byId = new Map<string, StoredOperation>();
+	private readonly byIdempotency = new Map<string, string>();
+	private seq = 0;
+	private deniedSubjects = new Set<string>();
+	private grantedScopes: MachineScope[] | null = null;
+	private revisionLookup: ResourceRevisionLookup | null = null;
+
+	constructor(private readonly capabilities: ProjectCapabilities) {}
+
+	denySubject(subjectId: string): void {
+		this.deniedSubjects.add(subjectId);
+	}
+
+	grantScopes(scopes: readonly MachineScope[]): void {
+		this.grantedScopes = [...scopes];
+	}
+
+	setRevisionLookup(lookup: ResourceRevisionLookup): void {
+		this.revisionLookup = lookup;
+	}
+
+	get(operationId: string): OperationReceipt | undefined {
+		return this.byId.get(operationId)?.receipt;
+	}
+
+	requestOf(operationId: string): OperationRequest | undefined {
+		return this.byId.get(operationId)?.request;
+	}
+
+	decide(req: OperationRequest): IdempotencyDecision {
+		const existingId = this.byIdempotency.get(this.idemKey(req));
+		if (!existingId) return { kind: "execute" };
+		const stored = this.byId.get(existingId);
+		if (!stored) return { kind: "execute" };
+		if (payloadConflict(stored.request.payload, req.payload)) {
+			const receipt: OperationReceipt = {
+				operationId: stored.receipt.operationId,
+				status: "conflict",
+				idempotencyKey: req.idempotencyKey,
+				acceptedAt: stored.receipt.acceptedAt,
+				completedAt: new Date().toISOString(),
+				error: {
+					code: "conflict",
+					message: "Same idempotency key with a different payload",
+				},
+			};
+			return { kind: "conflict", receipt };
+		}
+		return { kind: "replay", receipt: stored.receipt };
+	}
+
+	accept(
+		req: OperationRequest,
+		opts?: { subjectId?: string },
+	): OperationReceipt | { error: ProjectError; http: number } {
+		const gate = this.precheck(req, opts?.subjectId);
+		if (gate) return gate;
+
+		const decision = this.decide(req);
+		if (decision.kind === "replay") return decision.receipt;
+		if (decision.kind === "conflict") return { error: decision.receipt.error!, http: 409 };
+
+		const operationId = `op-${++this.seq}`;
+		const acceptedAt = new Date().toISOString();
+		const receipt: OperationReceipt = {
+			operationId,
+			status: "accepted",
+			idempotencyKey: req.idempotencyKey,
+			acceptedAt,
+			waitHintSec: 30,
+		};
+		this.byId.set(operationId, {
+			request: req,
+			receipt,
+			payloadCanon: canonicalPayload(req.payload),
+		});
+		this.byIdempotency.set(this.idemKey(req), operationId);
+		return receipt;
+	}
+
+	complete(operationId: string, status: OperationStatus, extra?: Partial<OperationReceipt>): OperationReceipt {
+		const stored = this.byId.get(operationId);
+		if (!stored) throw new Error(`unknown operationId ${operationId}`);
+		stored.receipt = {
+			...stored.receipt,
+			...extra,
+			status,
+			completedAt: extra?.completedAt ?? new Date().toISOString(),
+		};
+		return stored.receipt;
+	}
+
+	advance(operationId: string): OperationReceipt {
+		const stored = this.byId.get(operationId);
+		if (!stored) throw new Error(`unknown operationId ${operationId}`);
+		if (stored.receipt.status === "accepted") {
+			return this.complete(operationId, "processing");
+		}
+		if (stored.receipt.status === "processing") {
+			return this.complete(operationId, "succeeded", {
+				result: stored.request.payload,
+			});
+		}
+		return stored.receipt;
+	}
+
+	poll(operationId: string): OperationReceipt | { error: ProjectError; http: number } {
+		const receipt = this.get(operationId);
+		if (!receipt) {
+			return { error: { code: "not_found", message: "Unknown operationId" }, http: 404 };
+		}
+		return receipt;
+	}
+
+	isTerminal(operationId: string): boolean {
+		const receipt = this.get(operationId);
+		return receipt ? isTerminalReceipt(receipt.status) : false;
+	}
+
+	private idemKey(req: OperationRequest): string {
+		return `${req.projectId}:${req.environment}:${req.idempotencyKey}`;
+	}
+
+	private precheck(
+		req: OperationRequest,
+		subjectId?: string,
+	): { error: ProjectError; http: number } | null {
+		if (rejectNumericRevision(req.revision) || !isOpaqueRevision(req.revision)) {
+			return { error: { code: "invalid_input", message: "revision must be an opaque string" }, http: 400 };
+		}
+		if (req.expectedRevision !== undefined && !isOpaqueRevision(req.expectedRevision)) {
+			return {
+				error: { code: "invalid_input", message: "expectedRevision must be an opaque string" },
+				http: 400,
+			};
+		}
+		if (this.capabilities.availability === "down") {
+			return { error: { code: "unavailable", message: "Project API is down" }, http: 503 };
+		}
+		const op = this.capabilities.operations.find((row) => row.id === req.operation);
+		if (!op || !op.implemented) {
+			return {
+				error: { code: "unsupported", message: `Operation ${req.operation} is not implemented` },
+				http: 422,
+			};
+		}
+		if (this.grantedScopes) {
+			const needed = requiredScopeForOperation(req.operation);
+			if (needed && !this.grantedScopes.includes(needed)) {
+				return { error: { code: "forbidden", message: "M2M scope does not allow this operation" }, http: 403 };
+			}
+		}
+		if (subjectId && this.deniedSubjects.has(subjectId)) {
+			return { error: { code: "forbidden", message: "Subject is not allowed" }, http: 403 };
+		}
+		if (req.expectedRevision !== undefined && this.revisionLookup) {
+			const current = this.revisionLookup(req.resource);
+			if (current !== undefined && current !== req.expectedRevision) {
+				return {
+					error: { code: "conflict_revision", message: "Resource revision changed; re-read" },
+					http: 409,
+				};
+			}
+		}
+		if (op.requiresApproval) {
+			if (!req.approval) {
+				return { error: { code: "approval_required", message: "ApprovalBinding required" }, http: 403 };
+			}
+			if (!approvalMatchesRequest(req)) {
+				return {
+					error: { code: "approval_stale", message: "ApprovalBinding does not match request" },
+					http: 409,
+				};
+			}
+		}
+		return null;
+	}
+}
