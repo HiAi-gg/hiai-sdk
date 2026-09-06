@@ -196,7 +196,7 @@ export async function runEditorialWriteSequence(
 			: fixtureApproval({ action: "articles.create", resourceId: articleId, revision: "rev-0" }),
 	};
 	const created = await machine.submit(createReq);
-	if ("error" in created) throw new Error(created.error.message);
+	if ("http" in created) throw new Error(created.error.message);
 	receipts.push(machine.runAccepted(created.operationId));
 
 	const articleAfterCreate = machine.articles.get(articleId);
@@ -219,7 +219,7 @@ export async function runEditorialWriteSequence(
 		}),
 	};
 	const updated = await machine.submit(updateReq);
-	if ("error" in updated) throw new Error(updated.error.message);
+	if ("http" in updated) throw new Error(updated.error.message);
 	receipts.push(machine.runAccepted(updated.operationId));
 
 	const articleAfterUpdate = machine.articles.get(articleId);
@@ -242,7 +242,7 @@ export async function runEditorialWriteSequence(
 		}),
 	};
 	const published = await machine.submit(publishReq);
-	if ("error" in published) throw new Error(published.error.message);
+	if ("http" in published) throw new Error(published.error.message);
 	receipts.push(machine.runAccepted(published.operationId));
 
 	const article = machine.articles.get(articleId);

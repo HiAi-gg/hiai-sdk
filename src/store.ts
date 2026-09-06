@@ -160,6 +160,12 @@ export class InMemoryOperationStore {
 				http: 400,
 			};
 		}
+		if (req.projectId !== this.capabilities.projectId) {
+			return { error: { code: "forbidden", message: "Request projectId does not match this project" }, http: 403 };
+		}
+		if (req.environment !== this.capabilities.environment) {
+			return { error: { code: "forbidden", message: "Request environment does not match this project" }, http: 403 };
+		}
 		if (this.capabilities.availability === "down") {
 			return { error: { code: "unavailable", message: "Project API is down" }, http: 503 };
 		}

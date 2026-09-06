@@ -297,7 +297,17 @@ describe("project machine contract 0.1.0-draft", () => {
 		);
 	});
 
-	test("11. expectedRevision mismatch is conflict_revision", () => {
+	test("12. wrong projectId is forbidden, not a second error taxonomy", () => {
+		const store = new InMemoryOperationStore(websCaps);
+		const result = store.accept(updateArticle({ projectId: "croco", idempotencyKey: "wrong-project-1" }));
+		expect("error" in result).toBe(true);
+		if ("error" in result) {
+			expect(result.http).toBe(403);
+			expect(result.error.code).toBe("forbidden");
+		}
+	});
+
+	test("13. expectedRevision mismatch is conflict_revision", () => {
 		const machine = createMockProjectMachine();
 		machine.seedArticle({ id: "note-demo", title: "Demo", body: "Hi", status: "draft", revision: "rev-2" });
 		const result = machine.store.accept(
