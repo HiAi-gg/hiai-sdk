@@ -12,6 +12,7 @@ import {
 	PROJECT_CAPABILITIES_PATH,
 	PROJECT_MACHINE_CONTRACT_VERSION,
 	TERMINAL_OPERATION_STATUSES,
+	DRAFT_CONTRACT_VERSION,
 	UNRATIFIED_RELEASE_VERSION,
 	adminBffCapabilitiesPath,
 	classifyDiscoveryState,
@@ -52,16 +53,17 @@ function updateArticle(overrides: Partial<OperationRequest> = {}): OperationRequ
 	return { ...first, ...overrides };
 }
 
-describe("project machine contract 0.1.0-draft", () => {
-	test("schemaVersion is 0.1.0-draft and never plain 0.1.0", () => {
-		expect(schemaVersion).toBe("0.1.0-draft");
-		expect(PROJECT_MACHINE_CONTRACT_VERSION).toBe("0.1.0-draft");
+describe("project machine contract 0.1.0", () => {
+	test("schemaVersion is ratified 0.1.0", () => {
+		expect(schemaVersion).toBe("0.1.0");
+		expect(PROJECT_MACHINE_CONTRACT_VERSION).toBe("0.1.0");
 		expect(PACKAGE_NAME).toBe("@hiai-gg/project-machine-contract");
 		expect(fixtures.contractVersion).toBe(schemaVersion);
-		expect(isDraftContractVersion(schemaVersion)).toBe(true);
-		expect(isDraftContractVersion(UNRATIFIED_RELEASE_VERSION)).toBe(false);
-		expect(crocoCaps.contractVersion).toBe("0.1.0-draft");
-		expect(websCaps.contractVersion).toBe("0.1.0-draft");
+		expect(isDraftContractVersion(schemaVersion)).toBe(false);
+		expect(isDraftContractVersion(DRAFT_CONTRACT_VERSION)).toBe(true);
+		expect(isDraftContractVersion(UNRATIFIED_RELEASE_VERSION)).toBe(true);
+		expect(crocoCaps.contractVersion).toBe("0.1.0");
+		expect(websCaps.contractVersion).toBe("0.1.0");
 	});
 
 	test("A3 canonical discover URL is GET /api/v1/project-capabilities", () => {

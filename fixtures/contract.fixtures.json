@@ -1,5 +1,5 @@
 {
-  "contractVersion": "0.1.0-draft",
+  "contractVersion": "0.1.0",
   "package": "@hiai-gg/project-machine-contract",
   "note": "Shared fixtures for CONTRACT_TESTED. No secrets. MOCK ≠ production health. forms.submit is next-milestone, not M1.",
   "paths": {
@@ -15,7 +15,7 @@
       "title": "Croco exposes article/page read; no article write; forms.submit not in M1",
       "projectCapabilities": {
         "projectId": "croco",
-        "contractVersion": "0.1.0-draft",
+        "contractVersion": "0.1.0",
         "environment": "dev",
         "availability": "up",
         "mock": false,
@@ -38,7 +38,7 @@
       "title": "Webs is the write example, not a control plane for other sites",
       "projectCapabilities": {
         "projectId": "webs",
-        "contractVersion": "0.1.0-draft",
+        "contractVersion": "0.1.0",
         "environment": "dev",
         "availability": "up",
         "mock": false,
@@ -62,7 +62,7 @@
       "title": "Write exists in code but API is down — unavailable ≠ unsupported",
       "projectCapabilities": {
         "projectId": "webs",
-        "contractVersion": "0.1.0-draft",
+        "contractVersion": "0.1.0",
         "environment": "dev",
         "availability": "down",
         "mock": false,
@@ -78,7 +78,7 @@
       "title": "ExpatFlow articles + reviews + moderation; do not connect write to Kit until auth audit",
       "projectCapabilities": {
         "projectId": "expatflow",
-        "contractVersion": "0.1.0-draft",
+        "contractVersion": "0.1.0",
         "environment": "preview",
         "availability": "down",
         "mock": false,
@@ -99,7 +99,7 @@
       "title": "GoalsPlanning must not be CMS-ified",
       "projectCapabilities": {
         "projectId": "goalsplanning",
-        "contractVersion": "0.1.0-draft",
+        "contractVersion": "0.1.0",
         "environment": "dev",
         "availability": "degraded",
         "mock": false,
@@ -254,7 +254,7 @@
       "title": "Admin typed mock is MOCK, not LIVE production",
       "projectCapabilities": {
         "projectId": "croco",
-        "contractVersion": "0.1.0-draft",
+        "contractVersion": "0.1.0",
         "environment": "production",
         "availability": "unknown",
         "mock": true,

@@ -1,12 +1,11 @@
 /**
  * Team 2 — Project machine contract
- * Schema / package version: 0.1.0-draft
+ * Schema / package version: 0.1.0
  *
  * Handshake of Teams 1/2/4 is encoded here. Do not fork copies into
- * Kit / Post / Admin / each site. Canonical package stays isolated in
- * /mnt/data/work/project-machine-contract until Croco discover + Webs
- * write E2E and joint ratification. Never publish or advertise 0.1.0
- * until that ratification.
+ * Kit / Post / Admin / each site. Canonical package home:
+ * /mnt/data/projects/project-machine-contract
+ * (GitHub HiAi-gg/project-machine-contract).
  *
  * Ownership:
  *   ProjectCapabilities / ProjectOperation → Team 2
@@ -25,14 +24,15 @@
  */
 
 export const PACKAGE_NAME = "@hiai-gg/project-machine-contract" as const;
-export const schemaVersion = "0.1.0-draft" as const;
+export const schemaVersion = "0.1.0" as const;
 export const PROJECT_MACHINE_CONTRACT_VERSION = schemaVersion;
+export const DRAFT_CONTRACT_VERSION = "0.1.0-draft" as const;
 
-/** Never use this string as the contract version until post-E2E ratification. */
-export const UNRATIFIED_RELEASE_VERSION = "0.1.0" as const;
+/** @deprecated Ratified. Old draft label; not the wire version. */
+export const UNRATIFIED_RELEASE_VERSION = DRAFT_CONTRACT_VERSION;
 
 export function isDraftContractVersion(value: string): boolean {
-	return value === schemaVersion;
+	return value === DRAFT_CONTRACT_VERSION;
 }
 
 // ---------------------------------------------------------------------------

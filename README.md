@@ -1,6 +1,6 @@
 # `@hiai-gg/project-machine-contract`
 
-Draft **`0.1.0-draft`**. Not ratified `0.1.0`. Isolated location: `/mnt/data/work/project-machine-contract`. Do not copy the canonical package into `webs`, `hiai-kit`, or `hiai-admin`.
+Ratified **`0.1.0`**. Canonical home: `/mnt/data/projects/project-machine-contract` · GitHub `HiAi-gg/project-machine-contract` (private). Do not fork copies into `webs`, `hiai-kit`, `hiai-admin`, or `hiai-post`. Consume via `file:../project-machine-contract` or `github:HiAi-gg/project-machine-contract#v0.1.0`.
 
 Handshake of Teams 1/2/4 is encoded in `src/contract.ts`.
 
@@ -13,8 +13,6 @@ Handshake of Teams 1/2/4 is encoded in `src/contract.ts`.
 | Runner/worker | separate contour |
 
 ```bash
-cd /mnt/data/work/project-machine-contract
+cd /mnt/data/projects/project-machine-contract
 bun test
 ```
-
-Consumers depend via `file:/mnt/data/work/project-machine-contract`. Version strings on the wire and in Admin copy MUST be `0.1.0-draft` until Croco discover + Webs write E2E and joint ratification.

@@ -1,9 +1,13 @@
 {
   "name": "@hiai-gg/project-machine-contract",
-  "version": "0.1.0-draft",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Shared Team 2 draft for ProjectCapabilities, operations, receipts, approval bind, and M2M wire. Not ratified 0.1.0.",
+  "description": "Shared ProjectCapabilities, operations, receipts, ApprovalBinding, and M2M wire. Ratified 0.1.0.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HiAi-gg/project-machine-contract.git"
+  },
   "exports": {
     ".": "./src/index.ts"
   },
