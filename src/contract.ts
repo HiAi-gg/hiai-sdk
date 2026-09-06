@@ -501,10 +501,18 @@ export type ClientPollOutcome =
 
 export const CLIENT_POLL_TIMEOUT_MESSAGE = "operation state unknown / verification required" as const;
 
+/** Gate/transport rejection. Distinct from a terminal receipt that carries `error`. */
+export type RejectedOperation = { readonly error: ProjectError; readonly http: number };
+
+/** Narrow a submit/poll result: rejected (HTTP gate) vs receipt. `"error" in x` is not enough — receipts also carry `error`. */
+export function isRejected(value: OperationReceipt | RejectedOperation): value is RejectedOperation {
+	return "http" in value && typeof (value as { http?: unknown }).http === "number";
+}
+
 export type ProjectMachineTransport = {
 	discover(): Promise<ProjectCapabilities>;
-	submit(req: OperationRequest): Promise<OperationReceipt | { error: ProjectError; http: number }>;
-	poll(operationId: string): Promise<OperationReceipt | { error: ProjectError; http: number }>;
+	submit(req: OperationRequest): Promise<OperationReceipt | RejectedOperation>;
+	poll(operationId: string): Promise<OperationReceipt | RejectedOperation>;
 };
 
 /**
@@ -609,12 +617,35 @@ export function signApprovalBinding(bind: ApprovalBinding, secret: string): Appr
 	return { ...bind, proof: `${APPROVAL_PROOF_PREFIX}${hmacHex(secret, approvalDecisionCanon(unsigned))}` };
 }
 
+/**
+ * Approval trust boundary.
+ *
+ * `PROJECT_MACHINE_TRUST_MODE`:
+ *   - `service` — only `APPROVAL_PROOF_SECRET` is trusted. Unset secret → nothing is trusted (fail-closed).
+ *   - `fixture` — explicit test opt-in: the public fixture secret is trusted in addition to
+ *     `APPROVAL_PROOF_SECRET`. Refused under `NODE_ENV=production`.
+ *   - unset / unknown — treated as `service`. The fixture secret is NEVER trusted implicitly;
+ *     `NODE_ENV` (unset, development, test) does not enable it.
+ *
+ * HMAC proves possession of the shared signing secret, not the human decision itself. Any holder
+ * of `APPROVAL_PROOF_SECRET` can mint approvals; a Kit/caller that must not issue human approval
+ * must not receive it. Post (approval authority) signs; Project APIs verify.
+ */
+export const APPROVAL_TRUST_MODE_ENV = "PROJECT_MACHINE_TRUST_MODE" as const;
+export type ApprovalTrustMode = "service" | "fixture";
+
+export function approvalTrustMode(env: NodeJS.Dict<string> = process.env): ApprovalTrustMode {
+	const raw = env[APPROVAL_TRUST_MODE_ENV];
+	if (raw === "fixture" && env.NODE_ENV !== "production") return "fixture";
+	return "service";
+}
+
 export function approvalProofSecretsFromEnv(env: NodeJS.Dict<string> = process.env): string[] {
 	const secrets: string[] = [];
 	if (typeof env.APPROVAL_PROOF_SECRET === "string" && env.APPROVAL_PROOF_SECRET.length > 0) {
 		secrets.push(env.APPROVAL_PROOF_SECRET);
 	}
-	if (env.NODE_ENV !== "production") secrets.push(FIXTURE_APPROVAL_PROOF_SECRET);
+	if (approvalTrustMode(env) === "fixture") secrets.push(FIXTURE_APPROVAL_PROOF_SECRET);
 	return secrets;
 }
 

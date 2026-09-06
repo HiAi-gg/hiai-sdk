@@ -100,6 +100,8 @@ function nextRevision(current: string): Revision {
 
 export function createMockProjectMachine(capabilities: ProjectCapabilities = websWriteCapabilities()): MockProjectMachine {
 	const store = new InMemoryOperationStore(capabilities);
+	// Mock is an explicit test adapter: it trusts the public fixture secret regardless of env.
+	store.setApprovalProofSecrets([FIXTURE_APPROVAL_PROOF_SECRET]);
 	const articles = new Map<string, MockArticle>();
 	store.setRevisionLookup((resource) => articles.get(resource.id)?.revision);
 	store.grantScopes(["project:read", "draft:write", "publish", "moderate", "media:write"]);

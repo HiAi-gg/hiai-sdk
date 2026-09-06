@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import fixtures from "../fixtures/contract.fixtures.json";
 import { InMemoryOperationStore } from "./store";
 import {
+	APPROVAL_TRUST_MODE_ENV,
 	ADMIN_BFF_CAPABILITIES_PATH_TEMPLATE,
+	approvalProofSecretsFromEnv,
+	approvalTrustMode,
+	isRejected,
 	CLIENT_POLL_TIMEOUT_MESSAGE,
 	FORBIDDEN_SHARED_DISCOVER_PATH,
 	M1_OPERATION_IDS,
@@ -45,6 +49,9 @@ import {
 	type ProjectCapabilities,
 	type OperationStatus,
 } from "./index";
+
+// Explicit test opt-in. Stores built below trust the public fixture secret only because of this line.
+process.env[APPROVAL_TRUST_MODE_ENV] = "fixture";
 
 const crocoCaps = fixtures.cases.find((c) => c.id === "discover.croco.read-only")
 	?.projectCapabilities as ProjectCapabilities;
@@ -141,11 +148,11 @@ describe("project machine contract 0.1.0", () => {
 	test("1. accepted receipt can be looked up by operationId", () => {
 		const store = new InMemoryOperationStore(websCaps);
 		const accepted = store.accept(updateArticle());
-		if ("error" in accepted) throw new Error(`unexpected gate: ${accepted.error.code}`);
+		if (isRejected(accepted)) throw new Error(`unexpected gate: ${accepted.error.code}`);
 		expect(accepted.status).toBe("accepted");
 		expect(store.get(accepted.operationId)).toEqual(accepted);
 		const polled = store.poll(accepted.operationId);
-		if ("error" in polled) throw new Error(`missing receipt ${accepted.operationId}`);
+		if (isRejected(polled)) throw new Error(`missing receipt ${accepted.operationId}`);
 		expect(polled.operationId).toBe(accepted.operationId);
 		expect(polled.status).toBe("accepted");
 	});
@@ -169,13 +176,13 @@ describe("project machine contract 0.1.0", () => {
 		const store = new InMemoryOperationStore(websCaps);
 		const first = signReq(fixtures.cases.find((c) => c.id === "idempotency.conflict")?.first as OperationRequest);
 		const accepted = store.accept(first);
-		if ("error" in accepted) throw new Error(`unexpected gate: ${accepted.error.code}`);
+		if (isRejected(accepted)) throw new Error(`unexpected gate: ${accepted.error.code}`);
 		const second = store.accept({
 			...first,
 			payload: { title: "B" },
 		});
-		expect("error" in second).toBe(true);
-		if (!("error" in second)) return;
+		expect(isRejected(second)).toBe(true);
+		if (!(isRejected(second))) return;
 		expect(second.http).toBe(409);
 		expect(second.error.code).toBe("conflict");
 		const decision = store.decide({
@@ -192,9 +199,9 @@ describe("project machine contract 0.1.0", () => {
 		const store = new InMemoryOperationStore(websCaps);
 		const req = updateArticle();
 		const first = store.accept(req);
-		if ("error" in first) throw new Error(`unexpected gate: ${first.error.code}`);
+		if (isRejected(first)) throw new Error(`unexpected gate: ${first.error.code}`);
 		const second = store.accept(req);
-		if ("error" in second) throw new Error(`unexpected gate: ${second.error.code}`);
+		if (isRejected(second)) throw new Error(`unexpected gate: ${second.error.code}`);
 		expect(second.operationId).toBe(first.operationId);
 		expect(store.decide(req).kind).toBe("replay");
 	});
@@ -215,8 +222,8 @@ describe("project machine contract 0.1.0", () => {
 			payload: { status: "published" },
 			idempotencyKey: "fix-unavailable-1",
 		});
-		expect("error" in unavailable).toBe(true);
-		if ("error" in unavailable) expect(unavailable.error.code).toBe("unavailable");
+		expect(isRejected(unavailable)).toBe(true);
+		if (isRejected(unavailable)) expect(unavailable.error.code).toBe("unavailable");
 
 		const croco = new InMemoryOperationStore(crocoCaps);
 		const unsupported = croco.accept({
@@ -229,16 +236,16 @@ describe("project machine contract 0.1.0", () => {
 			payload: { body: "fixture" },
 			idempotencyKey: "fix-unsupported-1",
 		});
-		expect("error" in unsupported).toBe(true);
-		if ("error" in unsupported) expect(unsupported.error.code).toBe("unsupported");
+		expect(isRejected(unsupported)).toBe(true);
+		if (isRejected(unsupported)) expect(unsupported.error.code).toBe("unsupported");
 
 		const policyStore = new InMemoryOperationStore(websCaps);
 		policyStore.denySubject("kit-caller");
 		const forbidden = policyStore.accept(updateArticle({ idempotencyKey: "fix-forbidden-1" }), {
 			subjectId: "kit-caller",
 		});
-		expect("error" in forbidden).toBe(true);
-		if ("error" in forbidden) expect(forbidden.error.code).toBe("forbidden");
+		expect(isRejected(forbidden)).toBe(true);
+		if (isRejected(forbidden)) expect(forbidden.error.code).toBe("forbidden");
 	});
 
 	test("6. approval bind rejects missing revision or admin authority", () => {
@@ -276,8 +283,8 @@ describe("project machine contract 0.1.0", () => {
 		const store = new InMemoryOperationStore(websCaps);
 		const req = fixtures.cases.find((c) => c.id === "approval.stale-revision")?.request as OperationRequest;
 		const result = store.accept(req);
-		expect("error" in result).toBe(true);
-		if ("error" in result) {
+		expect(isRejected(result)).toBe(true);
+		if (isRejected(result)) {
 			expect(result.http).toBe(409);
 			expect(result.error.code).toBe("approval_stale");
 		}
@@ -286,7 +293,7 @@ describe("project machine contract 0.1.0", () => {
 	test("9. client poll timeout is unknown, not failed", async () => {
 		const store = new InMemoryOperationStore(websCaps);
 		const accepted = store.accept(updateArticle({ idempotencyKey: "poll-timeout" }));
-		if ("error" in accepted) throw new Error(accepted.error.message);
+		if (isRejected(accepted)) throw new Error(accepted.error.message);
 		const outcome = await pollUntilTerminal(
 			{ poll: async (id) => store.poll(id) },
 			accepted.operationId,
@@ -301,7 +308,7 @@ describe("project machine contract 0.1.0", () => {
 			expect(outcome.operationId).toBe(accepted.operationId);
 		}
 		const still = store.poll(accepted.operationId);
-		if ("error" in still) throw new Error("operationId must remain queryable");
+		if (isRejected(still)) throw new Error("operationId must remain queryable");
 		expect(still.status).toBe("accepted");
 		expect(still.status).not.toBe("failed");
 	});
@@ -321,8 +328,8 @@ describe("project machine contract 0.1.0", () => {
 	test("12. wrong projectId is forbidden, not a second error taxonomy", () => {
 		const store = new InMemoryOperationStore(websCaps);
 		const result = store.accept(updateArticle({ projectId: "croco", idempotencyKey: "wrong-project-1" }));
-		expect("error" in result).toBe(true);
-		if ("error" in result) {
+		expect(isRejected(result)).toBe(true);
+		if (isRejected(result)) {
 			expect(result.http).toBe(403);
 			expect(result.error.code).toBe("forbidden");
 		}
@@ -338,8 +345,8 @@ describe("project machine contract 0.1.0", () => {
 				approval: fixtureApproval({ action: "articles.update", revision: "rev-1" }),
 			}),
 		);
-		expect("error" in result).toBe(true);
-		if ("error" in result) expect(result.error.code).toBe("conflict_revision");
+		expect(isRejected(result)).toBe(true);
+		if (isRejected(result)) expect(result.error.code).toBe("conflict_revision");
 	});
 
 	test("forged ApprovalBinding with valid fields is not an authentic human decision", () => {
@@ -367,8 +374,8 @@ describe("project machine contract 0.1.0", () => {
 			},
 		};
 		const result = store.accept(forged);
-		expect("error" in result).toBe(true);
-		if ("error" in result) {
+		expect(isRejected(result)).toBe(true);
+		if (isRejected(result)) {
 			expect(result.http).toBe(403);
 			expect(result.error.code).toBe("forbidden");
 		}
@@ -382,12 +389,12 @@ describe("project machine contract 0.1.0", () => {
 			payload: { title: "Demo", body: "Hi", taskId: "t-1" },
 		});
 		const first = store.accept(req);
-		if ("error" in first) throw new Error(first.error.message);
+		if (isRejected(first)) throw new Error(first.error.message);
 		const replay = store.accept({
 			...req,
 			payload: { body: "Hi", title: "Demo", correlationId: "c-2" },
 		});
-		if ("error" in replay) throw new Error(replay.error.message);
+		if (isRejected(replay)) throw new Error(replay.error.message);
 		expect(replay.operationId).toBe(first.operationId);
 		expect(canonicalPayload({ b: 1, a: 2 })).toBe(canonicalPayload({ a: 2, b: 1 }));
 	});
@@ -395,7 +402,7 @@ describe("project machine contract 0.1.0", () => {
 	test("same key with a different operation or resource conflicts", () => {
 		const store = new InMemoryOperationStore(websCaps);
 		const first = store.accept(updateArticle({ idempotencyKey: "op-fp-1" }));
-		if ("error" in first) throw new Error(first.error.message);
+		if (isRejected(first)) throw new Error(first.error.message);
 		const otherOp = store.accept(
 			updateArticle({
 				idempotencyKey: "op-fp-1",
@@ -404,8 +411,8 @@ describe("project machine contract 0.1.0", () => {
 				approval: fixtureApproval({ action: "articles.publish" }),
 			}),
 		);
-		expect("error" in otherOp).toBe(true);
-		if ("error" in otherOp) expect(otherOp.error.code).toBe("conflict");
+		expect(isRejected(otherOp)).toBe(true);
+		if (isRejected(otherOp)) expect(otherOp.error.code).toBe("conflict");
 		const otherEnv = store.accept(
 			updateArticle({
 				idempotencyKey: "op-fp-1",
@@ -413,8 +420,8 @@ describe("project machine contract 0.1.0", () => {
 				approval: fixtureApproval({ action: "articles.update", environment: "preview" }),
 			}),
 		);
-		expect("error" in otherEnv).toBe(true);
-		if ("error" in otherEnv) expect(["conflict", "forbidden"]).toContain(otherEnv.error.code);
+		expect(isRejected(otherEnv)).toBe(true);
+		if (isRejected(otherEnv)) expect(["conflict", "forbidden"]).toContain(otherEnv.error.code);
 		expect(operationFingerprint(updateArticle({ payload: { z: 1, a: 1 } }))).toBe(
 			operationFingerprint(updateArticle({ payload: { a: 1, z: 1 } })),
 		);
@@ -429,6 +436,75 @@ describe("project machine contract 0.1.0", () => {
 		const wrongMac = signApprovalBinding(unsigned, "wrong-secret");
 		expect(isAuthenticApproval(wrongMac)).toBe(false);
 		expect(isAuthenticApproval({ ...unsigned, proof: undefined })).toBe(false);
+	});
+
+	test("approval trust boundary: fixture secret needs explicit opt-in; production refuses it", () => {
+		const fixtureSigned = fixtureApproval({ proof: undefined });
+		const service = { APPROVAL_PROOF_SECRET: "svc-secret" };
+		const serviceSigned = signApprovalBinding({ ...fixtureSigned, proof: undefined }, "svc-secret");
+
+		// unset NODE_ENV, unset mode → service; fixture proof refused
+		expect(approvalTrustMode({})).toBe("service");
+		expect(approvalProofSecretsFromEnv({})).toEqual([]);
+		expect(isAuthenticApproval(fixtureSigned, approvalProofSecretsFromEnv({}))).toBe(false);
+		// development / test alone do not enable fixture trust
+		for (const NODE_ENV of ["development", "test"]) {
+			expect(approvalTrustMode({ NODE_ENV })).toBe("service");
+			expect(approvalProofSecretsFromEnv({ NODE_ENV })).toEqual([]);
+			expect(isAuthenticApproval(fixtureSigned, approvalProofSecretsFromEnv({ NODE_ENV }))).toBe(false);
+		}
+		// unknown mode value → service
+		expect(approvalTrustMode({ [APPROVAL_TRUST_MODE_ENV]: "yes" })).toBe("service");
+		expect(approvalProofSecretsFromEnv({ [APPROVAL_TRUST_MODE_ENV]: "yes" })).toEqual([]);
+		// production never trusts fixture, even with the flag
+		expect(approvalTrustMode({ NODE_ENV: "production", [APPROVAL_TRUST_MODE_ENV]: "fixture" })).toBe("service");
+		expect(
+			isAuthenticApproval(
+				fixtureSigned,
+				approvalProofSecretsFromEnv({ NODE_ENV: "production", [APPROVAL_TRUST_MODE_ENV]: "fixture", ...service }),
+			),
+		).toBe(false);
+		// service mode: only APPROVAL_PROOF_SECRET; without it nothing is trusted (fail-closed)
+		expect(approvalProofSecretsFromEnv({ [APPROVAL_TRUST_MODE_ENV]: "service" })).toEqual([]);
+		expect(approvalProofSecretsFromEnv({ [APPROVAL_TRUST_MODE_ENV]: "service", ...service })).toEqual(["svc-secret"]);
+		expect(isAuthenticApproval(serviceSigned, approvalProofSecretsFromEnv(service))).toBe(true);
+		expect(isAuthenticApproval(fixtureSigned, approvalProofSecretsFromEnv(service))).toBe(false);
+		// explicit fixture mode outside production trusts both
+		const fixtureEnv = { [APPROVAL_TRUST_MODE_ENV]: "fixture", ...service };
+		expect(approvalTrustMode(fixtureEnv)).toBe("fixture");
+		expect(isAuthenticApproval(fixtureSigned, approvalProofSecretsFromEnv(fixtureEnv))).toBe(true);
+		expect(isAuthenticApproval(serviceSigned, approvalProofSecretsFromEnv(fixtureEnv))).toBe(true);
+		// substituted action / revision / project break the proof under the service secret
+		const secrets = approvalProofSecretsFromEnv(service);
+		expect(isAuthenticApproval({ ...serviceSigned, action: "articles.unpublish" }, secrets)).toBe(false);
+		expect(isAuthenticApproval({ ...serviceSigned, revision: "rev-99" }, secrets)).toBe(false);
+		expect(isAuthenticApproval({ ...serviceSigned, projectId: "croco" }, secrets)).toBe(false);
+	});
+
+	test("service-mode store refuses fixture proofs; accepts the configured service secret", () => {
+		const store = new InMemoryOperationStore(websCaps);
+		store.setApprovalProofSecrets(approvalProofSecretsFromEnv({ APPROVAL_PROOF_SECRET: "svc-secret" }));
+		const fixtureReq = updateArticle({ idempotencyKey: "svc-mode-fixture" });
+		const refused = store.accept(fixtureReq);
+		expect(isRejected(refused)).toBe(true);
+		if (isRejected(refused)) {
+			expect(refused.http).toBe(403);
+			expect(refused.error.code).toBe("forbidden");
+		}
+		const unsigned = { ...fixtureReq.approval!, proof: undefined };
+		delete (unsigned as { proof?: string }).proof;
+		const serviceReq = {
+			...fixtureReq,
+			idempotencyKey: "svc-mode-service",
+			approval: signApprovalBinding(unsigned, "svc-secret"),
+		};
+		const accepted = store.accept(serviceReq);
+		if (isRejected(accepted)) throw new Error(accepted.error.message);
+		expect(accepted.status).toBe("accepted");
+		const empty = new InMemoryOperationStore(websCaps);
+		empty.setApprovalProofSecrets(approvalProofSecretsFromEnv({}));
+		const nothingTrusted = empty.accept({ ...serviceReq, idempotencyKey: "svc-mode-empty" });
+		expect(isRejected(nothingTrusted)).toBe(true);
 	});
 
 	test("public verify URL policy denies SSRF and non-JSON", () => {
@@ -451,10 +527,10 @@ describe("project machine contract 0.1.0", () => {
 				approval: fixtureApproval({ action: "articles.publish" }),
 			}),
 		);
-		expect("error" in publish).toBe(true);
-		if ("error" in publish) expect(publish.error.code).toBe("forbidden");
+		expect(isRejected(publish)).toBe(true);
+		if (isRejected(publish)) expect(publish.error.code).toBe("forbidden");
 		const draft = store.accept(updateArticle({ idempotencyKey: "scope-union-draft" }));
-		if ("error" in draft) throw new Error(draft.error.message);
+		if (isRejected(draft)) throw new Error(draft.error.message);
 		expect(draft.status).toBe("accepted");
 	});
 });
