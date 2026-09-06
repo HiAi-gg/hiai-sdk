@@ -6,10 +6,11 @@ import {
 	type ProjectCapabilities,
 	type ProjectError,
 	approvalMatchesRequest,
-	canonicalPayload,
+	approvalProofSecretsFromEnv,
+	isAuthenticApproval,
 	isOpaqueRevision,
 	isTerminalReceipt,
-	payloadConflict,
+	operationFingerprint,
 	rejectNumericRevision,
 	requiredScopeForOperation,
 	type MachineScope,
@@ -26,10 +27,12 @@ export type ResourceRevisionLookup = (resource: { type: string; id: string }) =>
 export class InMemoryOperationStore {
 	private readonly byId = new Map<string, StoredOperation>();
 	private readonly byIdempotency = new Map<string, string>();
+	private readonly claimed = new Set<string>();
 	private seq = 0;
 	private deniedSubjects = new Set<string>();
 	private grantedScopes: MachineScope[] | null = null;
 	private revisionLookup: ResourceRevisionLookup | null = null;
+	private proofSecrets: readonly string[] = approvalProofSecretsFromEnv();
 
 	constructor(private readonly capabilities: ProjectCapabilities) {}
 
@@ -43,6 +46,20 @@ export class InMemoryOperationStore {
 
 	setRevisionLookup(lookup: ResourceRevisionLookup): void {
 		this.revisionLookup = lookup;
+	}
+
+	setApprovalProofSecrets(secrets: readonly string[]): void {
+		this.proofSecrets = [...secrets];
+	}
+
+	/** First caller to apply this operation wins; concurrent/replay callers must not mutate again. */
+	tryClaim(operationId: string): boolean {
+		if (this.claimed.has(operationId)) return false;
+		const stored = this.byId.get(operationId);
+		if (!stored || isTerminalReceipt(stored.receipt.status)) return false;
+		this.claimed.add(operationId);
+		if (stored.receipt.status === "accepted") this.complete(operationId, "processing");
+		return true;
 	}
 
 	get(operationId: string): OperationReceipt | undefined {
@@ -69,7 +86,7 @@ export class InMemoryOperationStore {
 		if (!existingId) return { kind: "execute" };
 		const stored = this.byId.get(existingId);
 		if (!stored) return { kind: "execute" };
-		if (payloadConflict(stored.request.payload, req.payload)) {
+		if (operationFingerprint(stored.request) !== operationFingerprint(req)) {
 			const receipt: OperationReceipt = {
 				operationId: stored.receipt.operationId,
 				status: "conflict",
@@ -109,7 +126,7 @@ export class InMemoryOperationStore {
 		this.byId.set(operationId, {
 			request: req,
 			receipt,
-			payloadCanon: canonicalPayload(req.payload),
+			payloadCanon: operationFingerprint(req),
 		});
 		this.byIdempotency.set(this.idemKey(req), operationId);
 		return receipt;
@@ -155,7 +172,7 @@ export class InMemoryOperationStore {
 	}
 
 	private idemKey(req: OperationRequest): string {
-		return `${req.projectId}:${req.environment}:${req.idempotencyKey}`;
+		return `${req.projectId}:${req.idempotencyKey}`;
 	}
 
 	private precheck(
@@ -213,6 +230,13 @@ export class InMemoryOperationStore {
 				return {
 					error: { code: "approval_stale", message: "ApprovalBinding does not match request" },
 					http: 409,
+				};
+			}
+			const bind = req.approval;
+			if (!bind || !isAuthenticApproval(bind, this.proofSecrets)) {
+				return {
+					error: { code: "forbidden", message: "ApprovalBinding is not an authentic human decision" },
+					http: 403,
 				};
 			}
 		}

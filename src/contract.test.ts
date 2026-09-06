@@ -15,23 +15,30 @@ import {
 	DRAFT_CONTRACT_VERSION,
 	UNRATIFIED_RELEASE_VERSION,
 	adminBffCapabilitiesPath,
+	canonicalPayload,
 	classifyDiscoveryState,
 	classifyOperationError,
 	createMockProjectMachine,
 	errorCodeFor,
+	FIXTURE_APPROVAL_PROOF_SECRET,
 	fixtureApproval,
+	isAllowedPublicVerifyUrl,
+	isAuthenticApproval,
 	isDraftContractVersion,
 	isForbiddenApprovalBoolean,
 	isM1Operation,
 	isOpaqueRevision,
 	isOperationStatus,
 	isTerminalReceipt,
+	operationFingerprint,
+	resolvePublicVerifyUrl,
 	parseServiceCredentialAuthorization,
 	pollUntilTerminal,
 	rejectNumericRevision,
 	requiredScopeForOperation,
 	runEditorialWriteSequence,
 	schemaVersion,
+	signApprovalBinding,
 	validateApprovalBinding,
 	websWriteCapabilities,
 	type OperationRequest,
@@ -48,9 +55,15 @@ const websCaps = fixtures.cases.find((c) => c.id === "discover.webs.editorial-ex
 const websDown = fixtures.cases.find((c) => c.id === "discover.webs.unavailable")
 	?.projectCapabilities as ProjectCapabilities;
 
+function signReq(req: OperationRequest): OperationRequest {
+	if (!req.approval || isForbiddenApprovalBoolean(req.approval)) return req;
+	if (req.approval.proof) return req;
+	return { ...req, approval: signApprovalBinding(req.approval, FIXTURE_APPROVAL_PROOF_SECRET) };
+}
+
 function updateArticle(overrides: Partial<OperationRequest> = {}): OperationRequest {
 	const first = fixtures.cases.find((c) => c.id === "idempotency.replay")?.first as OperationRequest;
-	return { ...first, ...overrides };
+	return signReq({ ...first, ...overrides });
 }
 
 describe("project machine contract 0.1.0", () => {
@@ -154,7 +167,7 @@ describe("project machine contract 0.1.0", () => {
 
 	test("3. same idempotency key + different payload → conflict", () => {
 		const store = new InMemoryOperationStore(websCaps);
-		const first = fixtures.cases.find((c) => c.id === "idempotency.conflict")?.first as OperationRequest;
+		const first = signReq(fixtures.cases.find((c) => c.id === "idempotency.conflict")?.first as OperationRequest);
 		const accepted = store.accept(first);
 		if ("error" in accepted) throw new Error(`unexpected gate: ${accepted.error.code}`);
 		const second = store.accept({
@@ -327,5 +340,121 @@ describe("project machine contract 0.1.0", () => {
 		);
 		expect("error" in result).toBe(true);
 		if ("error" in result) expect(result.error.code).toBe("conflict_revision");
+	});
+
+	test("forged ApprovalBinding with valid fields is not an authentic human decision", () => {
+		const store = new InMemoryOperationStore(websCaps);
+		store.grantScopes(["project:read", "draft:write", "publish"]);
+		const forged: OperationRequest = {
+			operation: "articles.publish",
+			projectId: "webs",
+			environment: "dev",
+			resource: { type: "article", id: "note-demo" },
+			revision: "rev-1",
+			action: "articles.publish",
+			payload: { status: "published" },
+			idempotencyKey: "forged-approval-1",
+			approval: {
+				approvalId: "appr-forged",
+				authority: "hiai-post",
+				projectId: "webs",
+				environment: "dev",
+				action: "articles.publish",
+				resourceId: "note-demo",
+				revision: "rev-1",
+				decidedAt: "2026-09-06T00:00:00.000Z",
+				actorRef: "human-editor",
+			},
+		};
+		const result = store.accept(forged);
+		expect("error" in result).toBe(true);
+		if ("error" in result) {
+			expect(result.http).toBe(403);
+			expect(result.error.code).toBe("forbidden");
+		}
+		expect(isAuthenticApproval(forged.approval as never)).toBe(false);
+	});
+
+	test("equivalent JSON key order is not a false idempotency conflict; trace metadata is ignored", () => {
+		const store = new InMemoryOperationStore(websCaps);
+		const req = updateArticle({
+			idempotencyKey: "key-order-1",
+			payload: { title: "Demo", body: "Hi", taskId: "t-1" },
+		});
+		const first = store.accept(req);
+		if ("error" in first) throw new Error(first.error.message);
+		const replay = store.accept({
+			...req,
+			payload: { body: "Hi", title: "Demo", correlationId: "c-2" },
+		});
+		if ("error" in replay) throw new Error(replay.error.message);
+		expect(replay.operationId).toBe(first.operationId);
+		expect(canonicalPayload({ b: 1, a: 2 })).toBe(canonicalPayload({ a: 2, b: 1 }));
+	});
+
+	test("same key with a different operation or resource conflicts", () => {
+		const store = new InMemoryOperationStore(websCaps);
+		const first = store.accept(updateArticle({ idempotencyKey: "op-fp-1" }));
+		if ("error" in first) throw new Error(first.error.message);
+		const otherOp = store.accept(
+			updateArticle({
+				idempotencyKey: "op-fp-1",
+				operation: "articles.publish",
+				action: "articles.publish",
+				approval: fixtureApproval({ action: "articles.publish" }),
+			}),
+		);
+		expect("error" in otherOp).toBe(true);
+		if ("error" in otherOp) expect(otherOp.error.code).toBe("conflict");
+		const otherEnv = store.accept(
+			updateArticle({
+				idempotencyKey: "op-fp-1",
+				environment: "preview",
+				approval: fixtureApproval({ action: "articles.update", environment: "preview" }),
+			}),
+		);
+		expect("error" in otherEnv).toBe(true);
+		if ("error" in otherEnv) expect(["conflict", "forbidden"]).toContain(otherEnv.error.code);
+		expect(operationFingerprint(updateArticle({ payload: { z: 1, a: 1 } }))).toBe(
+			operationFingerprint(updateArticle({ payload: { a: 1, z: 1 } })),
+		);
+	});
+
+	test("HMAC proof authenticates a human decision; tampered proof is rejected", () => {
+		const unsigned = fixtureApproval({ proof: undefined });
+		expect(unsigned.proof).toBeTruthy();
+		expect(isAuthenticApproval(unsigned)).toBe(true);
+		const tampered = { ...unsigned, revision: "rev-forged" };
+		expect(isAuthenticApproval(tampered)).toBe(false);
+		const wrongMac = signApprovalBinding(unsigned, "wrong-secret");
+		expect(isAuthenticApproval(wrongMac)).toBe(false);
+		expect(isAuthenticApproval({ ...unsigned, proof: undefined })).toBe(false);
+	});
+
+	test("public verify URL policy denies SSRF and non-JSON", () => {
+		expect(isAllowedPublicVerifyUrl("https://evil.example/ssrf")).toBe(false);
+		expect(isAllowedPublicVerifyUrl("file:///etc/passwd")).toBe(false);
+		expect(isAllowedPublicVerifyUrl("http://127.0.0.1:3018/api/public/articles/x")).toBe(true);
+		expect(resolvePublicVerifyUrl("/articles/x", "http://127.0.0.1:3018")).toBe(
+			"http://127.0.0.1:3018/articles/x",
+		);
+	});
+
+	test("scope is per request, not the union of all principals", () => {
+		const store = new InMemoryOperationStore(websCaps);
+		store.grantScopes(["project:read", "draft:write"]);
+		const publish = store.accept(
+			updateArticle({
+				operation: "articles.publish",
+				action: "articles.publish",
+				idempotencyKey: "scope-union-1",
+				approval: fixtureApproval({ action: "articles.publish" }),
+			}),
+		);
+		expect("error" in publish).toBe(true);
+		if ("error" in publish) expect(publish.error.code).toBe("forbidden");
+		const draft = store.accept(updateArticle({ idempotencyKey: "scope-union-draft" }));
+		if ("error" in draft) throw new Error(draft.error.message);
+		expect(draft.status).toBe("accepted");
 	});
 });

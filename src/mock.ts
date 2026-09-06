@@ -5,8 +5,10 @@ import {
 	type ProjectCapabilities,
 	type ProjectMachineTransport,
 	type Revision,
+	FIXTURE_APPROVAL_PROOF_SECRET,
 	PROJECT_MACHINE_CONTRACT_VERSION,
 	resourceKey,
+	signApprovalBinding,
 } from "./contract";
 import { InMemoryOperationStore } from "./store";
 
@@ -75,7 +77,7 @@ export function websWriteCapabilities(overrides: Partial<ProjectCapabilities> = 
 }
 
 export function fixtureApproval(partial: Partial<ApprovalBinding> = {}): ApprovalBinding {
-	return {
+	const bind: ApprovalBinding = {
 		approvalId: "appr-fixture",
 		authority: "hiai-kit",
 		projectId: "webs",
@@ -86,6 +88,8 @@ export function fixtureApproval(partial: Partial<ApprovalBinding> = {}): Approva
 		decidedAt: "2026-09-06T00:00:00.000Z",
 		...partial,
 	};
+	if (bind.proof) return bind;
+	return signApprovalBinding(bind, FIXTURE_APPROVAL_PROOF_SECRET);
 }
 
 function nextRevision(current: string): Revision {

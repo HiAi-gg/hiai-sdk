@@ -1,6 +1,9 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+
 /**
  * Team 2 — Project machine contract
- * Schema / wire version: 0.1.0. Package 0.1.1 adds InMemoryOperationStore.latest() only.
+ * Schema / wire version: 0.1.0. Package 0.1.1 adds InMemoryOperationStore.latest().
+ * Package 0.1.2 adds stable payload fingerprint + HMAC approval proof (additive).
  *
  * Handshake of Teams 1/2/4 is encoded here. Do not fork copies into
  * Kit / Post / Admin / each site. Canonical package home:
@@ -229,6 +232,8 @@ export type ApprovalBinding = {
 	readonly revision: Revision;
 	readonly decidedAt: string;
 	readonly actorRef?: string;
+	/** HMAC proof `v1:<hex>`. Optional on the 0.1.0 wire; required by authentic-approval policy. */
+	readonly proof?: string;
 };
 
 export type ApprovalBindingField = keyof ApprovalBinding;
@@ -532,12 +537,192 @@ export function isOperationStatus(value: unknown): value is OperationStatus {
 	return typeof value === "string" && (OPERATION_STATUSES as readonly string[]).includes(value);
 }
 
+export const TRACE_ONLY_PAYLOAD_KEYS = ["taskId", "jobId", "correlationId", "traceId"] as const;
+
+export function stripTraceMetadata(payload: unknown): unknown {
+	if (payload === undefined) return {};
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) return payload;
+	const out: Record<string, unknown> = {};
+	for (const [key, value] of Object.entries(payload as Record<string, unknown>)) {
+		if ((TRACE_ONLY_PAYLOAD_KEYS as readonly string[]).includes(key)) continue;
+		out[key] = value;
+	}
+	return out;
+}
+
+export function stableStringify(value: unknown): string {
+	if (value === null || typeof value !== "object") return JSON.stringify(value);
+	if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+	const rec = value as Record<string, unknown>;
+	const keys = Object.keys(rec).sort();
+	return `{${keys.map((key) => `${JSON.stringify(key)}:${stableStringify(rec[key])}`).join(",")}}`;
+}
+
 export function canonicalPayload(payload: unknown): string {
-	return JSON.stringify(payload);
+	return stableStringify(stripTraceMetadata(payload));
 }
 
 export function payloadConflict(a: unknown, b: unknown): boolean {
 	return canonicalPayload(a) !== canonicalPayload(b);
+}
+
+export function operationFingerprint(req: {
+	readonly operation: string;
+	readonly action: string;
+	readonly resource: ResourceRef;
+	readonly environment: string;
+	readonly payload: unknown;
+}): string {
+	return stableStringify({
+		operation: req.operation,
+		action: req.action,
+		resource: req.resource,
+		environment: req.environment,
+		payload: stripTraceMetadata(req.payload),
+	});
+}
+
+export const FIXTURE_APPROVAL_PROOF_SECRET = "project-machine-fixture-proof";
+export const APPROVAL_PROOF_PREFIX = "v1:" as const;
+
+export function approvalDecisionCanon(bind: ApprovalBinding): string {
+	return stableStringify({
+		approvalId: bind.approvalId,
+		authority: bind.authority,
+		projectId: bind.projectId,
+		environment: bind.environment,
+		action: bind.action,
+		resourceId: bind.resourceId,
+		revision: bind.revision,
+		decidedAt: bind.decidedAt,
+		actorRef: bind.actorRef ?? "",
+	});
+}
+
+function hmacHex(secret: string, data: string): string {
+	return createHmac("sha256", secret).update(data).digest("hex");
+}
+
+export function signApprovalBinding(bind: ApprovalBinding, secret: string): ApprovalBinding {
+	const unsigned = { ...bind, proof: undefined };
+	delete (unsigned as { proof?: string }).proof;
+	return { ...bind, proof: `${APPROVAL_PROOF_PREFIX}${hmacHex(secret, approvalDecisionCanon(unsigned))}` };
+}
+
+export function approvalProofSecretsFromEnv(env: NodeJS.Dict<string> = process.env): string[] {
+	const secrets: string[] = [];
+	if (typeof env.APPROVAL_PROOF_SECRET === "string" && env.APPROVAL_PROOF_SECRET.length > 0) {
+		secrets.push(env.APPROVAL_PROOF_SECRET);
+	}
+	if (env.NODE_ENV !== "production") secrets.push(FIXTURE_APPROVAL_PROOF_SECRET);
+	return secrets;
+}
+
+export function verifyApprovalProof(bind: ApprovalBinding, secrets: readonly string[]): boolean {
+	if (!bind.proof?.startsWith(APPROVAL_PROOF_PREFIX) || secrets.length === 0) return false;
+	const actual = Buffer.from(bind.proof);
+	for (const secret of secrets) {
+		const expected = Buffer.from(
+			`${APPROVAL_PROOF_PREFIX}${hmacHex(secret, approvalDecisionCanon(bind))}`,
+		);
+		if (actual.length === expected.length && timingSafeEqual(actual, expected)) return true;
+	}
+	return false;
+}
+
+export function isAuthenticApproval(
+	bind: ApprovalBinding,
+	secrets: readonly string[] = approvalProofSecretsFromEnv(),
+): boolean {
+	return verifyApprovalProof(bind, secrets);
+}
+
+export const DEFAULT_PUBLIC_VERIFY_HOSTS = [
+	"127.0.0.1",
+	"localhost",
+	"192.168.1.111",
+	"webs.cool",
+	"croco.team",
+] as const;
+
+export type PublicVerifyPolicy = {
+	readonly allowHosts: readonly string[];
+	readonly timeoutMs: number;
+	readonly maxBytes: number;
+};
+
+export const DEFAULT_PUBLIC_VERIFY_POLICY: PublicVerifyPolicy = {
+	allowHosts: DEFAULT_PUBLIC_VERIFY_HOSTS,
+	timeoutMs: 3_000,
+	maxBytes: 256_000,
+};
+
+export function resolvePublicVerifyUrl(publicUrl: string, publicBaseUrl?: string): string | null {
+	if (/^https?:\/\//i.test(publicUrl)) return publicUrl;
+	if (!publicBaseUrl) return null;
+	try {
+		return new URL(publicUrl, publicBaseUrl).toString();
+	} catch {
+		return null;
+	}
+}
+
+export function isAllowedPublicVerifyUrl(
+	raw: string,
+	allowHosts: readonly string[] = DEFAULT_PUBLIC_VERIFY_HOSTS,
+): boolean {
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		return false;
+	}
+	if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+	if (url.username || url.password) return false;
+	const host = url.hostname.toLowerCase();
+	return allowHosts.some((allowed) => host === allowed.toLowerCase() || host.endsWith(`.${allowed.toLowerCase()}`));
+}
+
+export async function fetchAnonymousPublicArticle(
+	url: string,
+	opts?: {
+		fetch?: typeof fetch;
+		policy?: Partial<PublicVerifyPolicy>;
+	},
+): Promise<{ ok: boolean; status?: number; json?: Record<string, unknown>; reason?: string }> {
+	const policy: PublicVerifyPolicy = { ...DEFAULT_PUBLIC_VERIFY_POLICY, ...opts?.policy };
+	if (!isAllowedPublicVerifyUrl(url, policy.allowHosts)) {
+		return { ok: false, reason: "host_not_allowlisted" };
+	}
+	const fetchImpl = opts?.fetch ?? fetch;
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), policy.timeoutMs);
+	try {
+		const res = await fetchImpl(url, {
+			method: "GET",
+			redirect: "error",
+			headers: { accept: "application/json" },
+			signal: controller.signal,
+		});
+		const buf = await res.arrayBuffer();
+		if (buf.byteLength > policy.maxBytes) return { ok: false, status: res.status, reason: "response_too_large" };
+		if (!res.ok) return { ok: false, status: res.status, reason: "http_not_ok" };
+		const text = new TextDecoder().decode(buf);
+		let json: Record<string, unknown>;
+		try {
+			json = JSON.parse(text) as Record<string, unknown>;
+		} catch {
+			return { ok: false, status: res.status, reason: "not_json" };
+		}
+		return { ok: true, status: res.status, json };
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		if (/abort/i.test(message)) return { ok: false, reason: "timeout" };
+		if (/redirect/i.test(message)) return { ok: false, reason: "redirect_denied" };
+		return { ok: false, reason: "fetch_failed" };
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 export function approvalMatchesRequest(req: OperationRequest): boolean {
