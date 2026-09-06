@@ -49,6 +49,17 @@ export class InMemoryOperationStore {
 		return this.byId.get(operationId)?.receipt;
 	}
 
+	/** Newest accepted receipt, if any. Admin/consumer last-operation probe. */
+	latest(): OperationReceipt | undefined {
+		let newest: OperationReceipt | undefined;
+		for (const stored of this.byId.values()) {
+			if (!newest || stored.receipt.acceptedAt > newest.acceptedAt) {
+				newest = stored.receipt;
+			}
+		}
+		return newest;
+	}
+
 	requestOf(operationId: string): OperationRequest | undefined {
 		return this.byId.get(operationId)?.request;
 	}
