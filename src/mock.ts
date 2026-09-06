@@ -197,9 +197,14 @@ export async function runEditorialWriteSequence(
 		action: "articles.create",
 		payload: { title: "Demo", body: "Hello" },
 		idempotencyKey: `write-create-${articleId}`,
-		approval: opts?.approval
-			? { ...opts.approval, action: "articles.create", resourceId: articleId, revision: "rev-0" }
-			: fixtureApproval({ action: "articles.create", resourceId: articleId, revision: "rev-0" }),
+		// Re-bind and re-sign: a proof over the caller's original fields must not survive field substitution.
+		approval: fixtureApproval({
+			...(opts?.approval ?? {}),
+			action: "articles.create",
+			resourceId: articleId,
+			revision: "rev-0",
+			proof: undefined,
+		}),
 	};
 	const created = await machine.submit(createReq);
 	if ("http" in created) throw new Error(created.error.message);
