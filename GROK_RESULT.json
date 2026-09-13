@@ -1,0 +1,56 @@
+{
+  "status": "review",
+  "tasks": [
+    {
+      "id": "PROJECT-MACHINE-CONTRACT-T01",
+      "status": "review",
+      "notes": "Bind mismatch, missing proof, expiry, consumed-proof replay, and production refusal of fixture mode fail closed. Missing-proof test no longer re-signs via signReq. bun test 41 pass / 0 fail."
+    },
+    {
+      "id": "PROJECT-MACHINE-CONTRACT-T02",
+      "status": "review",
+      "notes": "Wire 0.1.0 vs package 0.1.3; pin classifier; mocked discover; lockfile paired via text assert (bun.lock is JSONC). Sibling inventory read-only."
+    },
+    {
+      "id": "PROJECT-MACHINE-CONTRACT-T03",
+      "status": "review",
+      "notes": "CI workflow and docs/RELEASE.md present; single contract copy. bun test exit 0 (41 pass); bun run typecheck exit 0. Remote CI and owner tag/push not done."
+    }
+  ],
+  "changed_files": [
+    "src/contract.ts",
+    "src/store.ts",
+    "src/mock.ts",
+    "src/contract.test.ts",
+    "src/approval-trust.test.ts",
+    "src/version-pins.test.ts",
+    "fixtures/contract.fixtures.json",
+    ".github/workflows/ci.yml",
+    "docs/RELEASE.md",
+    "docs/CONSUMER-PINS.md",
+    "docs/acceptance/GROK-20260913.md",
+    "AGENTS.md",
+    "README.md",
+    "TEAM_BACKLOG.md",
+    "ROADMAP.md",
+    "GROK_RESULT.json"
+  ],
+  "checks": [
+    {
+      "command": "python3 /mnt/data/work/grok-portfolio-20260913/inplace/run-check.py bun test",
+      "exit_code": 0,
+      "summary": "41 pass, 0 fail, 216 expect() calls, 3 files; bun test v1.4.0"
+    },
+    {
+      "command": "python3 /mnt/data/work/grok-portfolio-20260913/inplace/run-check.py bun run typecheck",
+      "exit_code": 0,
+      "summary": "tsc --noEmit clean"
+    }
+  ],
+  "remaining": [
+    "Owner-only git push and annotated tag v0.1.3 per docs/RELEASE.md",
+    "Sibling SHA consumers may switch to github:#v0.1.3 only after the tag exists",
+    "Remote GitHub Actions not run from this agent",
+    "No runtime, visual, or production verification"
+  ]
+}

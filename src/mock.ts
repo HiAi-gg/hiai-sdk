@@ -85,7 +85,7 @@ export function fixtureApproval(partial: Partial<ApprovalBinding> = {}): Approva
 		action: "articles.publish",
 		resourceId: "note-demo",
 		revision: "rev-1",
-		decidedAt: "2026-09-06T00:00:00.000Z",
+		decidedAt: new Date().toISOString(),
 		...partial,
 	};
 	if (bind.proof) return bind;

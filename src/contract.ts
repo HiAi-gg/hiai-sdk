@@ -4,6 +4,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * Team 2 — Project machine contract
  * Schema / wire version: 0.1.0. Package 0.1.1 adds InMemoryOperationStore.latest().
  * Package 0.1.2 adds stable payload fingerprint + HMAC approval proof (additive).
+ * Package 0.1.3 adds isRejected and PROJECT_MACHINE_TRUST_MODE.
+ * Unreleased main adds approval freshness and consumed-proof replay. Wire stays 0.1.0.
  *
  * Handshake of Teams 1/2/4 is encoded here. Do not fork copies into
  * Kit / Post / Admin / each site. Canonical package home:
@@ -27,15 +29,50 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  */
 
 export const PACKAGE_NAME = "@hiai-gg/project-machine-contract" as const;
+/** npm/git package version. Not the wire/schema version services negotiate. */
+export const PACKAGE_VERSION = "0.1.3" as const;
 export const schemaVersion = "0.1.0" as const;
 export const PROJECT_MACHINE_CONTRACT_VERSION = schemaVersion;
 export const DRAFT_CONTRACT_VERSION = "0.1.0-draft" as const;
+export const RELEASE_GIT_TAG = `v${PACKAGE_VERSION}` as const;
+export const RELEASE_GITHUB_PIN = `github:HiAi-gg/project-machine-contract#${RELEASE_GIT_TAG}` as const;
 
 /** @deprecated Ratified. Old draft label; not the wire version. */
 export const UNRATIFIED_RELEASE_VERSION = DRAFT_CONTRACT_VERSION;
 
 export function isDraftContractVersion(value: string): boolean {
 	return value === DRAFT_CONTRACT_VERSION;
+}
+
+export type ContractPinKind = "dev-file" | "release-tag" | "immutable-sha" | "forbidden-float";
+
+/**
+ * Classify a consumer dependency spec for this package.
+ * DEV-01: `file:…/project-machine-contract`. Release: annotated tag pin.
+ * Full SHA is immutable freeze until the owner publishes the tag. `#main` is never allowed.
+ */
+export function classifyContractPin(spec: string): ContractPinKind {
+	const trimmed = spec.trim();
+	if (trimmed.startsWith("file:")) {
+		const path = trimmed.slice("file:".length).replaceAll("\\", "/").replace(/\/+$/, "");
+		const base = path.split("/").filter(Boolean).pop() ?? "";
+		return base === "project-machine-contract" ? "dev-file" : "forbidden-float";
+	}
+	const gh = /^github:HiAi-gg\/project-machine-contract(?:#(.+))?$/.exec(trimmed);
+	if (!gh) return "forbidden-float";
+	const ref = gh[1];
+	if (!ref) return "forbidden-float";
+	if (ref === "main" || ref === "master" || ref === "HEAD" || ref.startsWith("heads/")) {
+		return "forbidden-float";
+	}
+	if (/^v\d+\.\d+\.\d+$/.test(ref)) return "release-tag";
+	if (/^[0-9a-f]{7,40}$/i.test(ref)) return "immutable-sha";
+	return "forbidden-float";
+}
+
+export function isAllowedContractPin(spec: string): boolean {
+	const kind = classifyContractPin(spec);
+	return kind === "dev-file" || kind === "release-tag" || kind === "immutable-sha";
 }
 
 // ---------------------------------------------------------------------------
@@ -666,6 +703,28 @@ export function isAuthenticApproval(
 	secrets: readonly string[] = approvalProofSecretsFromEnv(),
 ): boolean {
 	return verifyApprovalProof(bind, secrets);
+}
+
+/** Default approval lifetime. Bindings older than this fail closed as stale. */
+export const DEFAULT_APPROVAL_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export const APPROVAL_CLOCK_SKEW_MS = 60_000;
+
+export type ApprovalFreshness =
+	| { readonly ok: true }
+	| { readonly ok: false; readonly reason: "decidedAt_invalid" | "approval_expired" };
+
+export function approvalFreshness(
+	bind: Pick<ApprovalBinding, "decidedAt">,
+	opts?: { now?: number; maxAgeMs?: number; clockSkewMs?: number },
+): ApprovalFreshness {
+	const now = opts?.now ?? Date.now();
+	const maxAgeMs = opts?.maxAgeMs ?? DEFAULT_APPROVAL_MAX_AGE_MS;
+	const clockSkewMs = opts?.clockSkewMs ?? APPROVAL_CLOCK_SKEW_MS;
+	const decided = Date.parse(bind.decidedAt);
+	if (!Number.isFinite(decided)) return { ok: false, reason: "decidedAt_invalid" };
+	if (decided - now > clockSkewMs) return { ok: false, reason: "decidedAt_invalid" };
+	if (now - decided > maxAgeMs) return { ok: false, reason: "approval_expired" };
+	return { ok: true };
 }
 
 export const DEFAULT_PUBLIC_VERIFY_HOSTS = [

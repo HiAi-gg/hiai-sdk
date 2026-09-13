@@ -65,7 +65,8 @@ const websDown = fixtures.cases.find((c) => c.id === "discover.webs.unavailable"
 function signReq(req: OperationRequest): OperationRequest {
 	if (!req.approval || isForbiddenApprovalBoolean(req.approval)) return req;
 	if (req.approval.proof) return req;
-	return { ...req, approval: signApprovalBinding(req.approval, FIXTURE_APPROVAL_PROOF_SECRET) };
+	const approval = { ...req.approval, decidedAt: new Date().toISOString() };
+	return { ...req, approval: signApprovalBinding(approval, FIXTURE_APPROVAL_PROOF_SECRET) };
 }
 
 function updateArticle(overrides: Partial<OperationRequest> = {}): OperationRequest {

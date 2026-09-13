@@ -5,8 +5,10 @@ import {
 	type OperationStatus,
 	type ProjectCapabilities,
 	type ProjectError,
+	approvalFreshness,
 	approvalMatchesRequest,
 	approvalProofSecretsFromEnv,
+	DEFAULT_APPROVAL_MAX_AGE_MS,
 	isAuthenticApproval,
 	isOpaqueRevision,
 	isTerminalReceipt,
@@ -33,6 +35,9 @@ export class InMemoryOperationStore {
 	private grantedScopes: MachineScope[] | null = null;
 	private revisionLookup: ResourceRevisionLookup | null = null;
 	private proofSecrets: readonly string[] = approvalProofSecretsFromEnv();
+	private now: () => number = Date.now;
+	private approvalMaxAgeMs = DEFAULT_APPROVAL_MAX_AGE_MS;
+	private readonly consumedProofs = new Set<string>();
 
 	constructor(private readonly capabilities: ProjectCapabilities) {}
 
@@ -50,6 +55,14 @@ export class InMemoryOperationStore {
 
 	setApprovalProofSecrets(secrets: readonly string[]): void {
 		this.proofSecrets = [...secrets];
+	}
+
+	setClock(now: () => number): void {
+		this.now = now;
+	}
+
+	setApprovalMaxAgeMs(ms: number): void {
+		this.approvalMaxAgeMs = ms;
 	}
 
 	/** First caller to apply this operation wins; concurrent/replay callers must not mutate again. */
@@ -114,6 +127,13 @@ export class InMemoryOperationStore {
 		if (decision.kind === "replay") return decision.receipt;
 		if (decision.kind === "conflict") return { error: decision.receipt.error!, http: 409 };
 
+		if (req.approval?.proof && this.consumedProofs.has(req.approval.proof)) {
+			return {
+				error: { code: "forbidden", message: "ApprovalBinding proof was already consumed" },
+				http: 403,
+			};
+		}
+
 		const operationId = `op-${++this.seq}`;
 		const acceptedAt = new Date().toISOString();
 		const receipt: OperationReceipt = {
@@ -129,6 +149,7 @@ export class InMemoryOperationStore {
 			payloadCanon: operationFingerprint(req),
 		});
 		this.byIdempotency.set(this.idemKey(req), operationId);
+		if (req.approval?.proof) this.consumedProofs.add(req.approval.proof);
 		return receipt;
 	}
 
@@ -237,6 +258,16 @@ export class InMemoryOperationStore {
 				return {
 					error: { code: "forbidden", message: "ApprovalBinding is not an authentic human decision" },
 					http: 403,
+				};
+			}
+			const fresh = approvalFreshness(bind, { now: this.now(), maxAgeMs: this.approvalMaxAgeMs });
+			if (!fresh.ok) {
+				if (fresh.reason === "approval_expired") {
+					return { error: { code: "approval_stale", message: "ApprovalBinding has expired" }, http: 409 };
+				}
+				return {
+					error: { code: "invalid_input", message: "ApprovalBinding decidedAt is invalid" },
+					http: 400,
 				};
 			}
 		}
