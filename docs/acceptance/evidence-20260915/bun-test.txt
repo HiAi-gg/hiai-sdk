@@ -1,0 +1,58 @@
+START bun test 2026-09-15T20:44:45Z
+flock /tmp/portfolio-next-night-heavy.lock
+PATH includes /home/vlgalib/.bun/bin
+bun test v1.4.0 (34cbb9a40)
+
+src/version-pins.test.ts:
+(pass) wire versus package version pins > wire 0.1.0 is distinct from package 0.1.3
+(pass) wire versus package version pins > this package lockfile is paired with package.json
+(pass) wire versus package version pins > release tag pin is immutable; floating refs are refused
+(pass) wire versus package version pins > discover negotiates wire version, not package version
+(pass) wire versus package version pins > src ships one contract module; types.ts is a re-export
+
+src/approval-trust.test.ts:
+(pass) approval binding and replay trust boundary > changing request action without re-binding is approval_stale
+(pass) approval binding and replay trust boundary > changing request resource without re-binding is approval_stale
+(pass) approval binding and replay trust boundary > changing request revision without re-binding is approval_stale
+(pass) approval binding and replay trust boundary > rewriting bind fields without re-signing fails closed (HMAC)
+(pass) approval binding and replay trust boundary > missing proof fails closed
+(pass) approval binding and replay trust boundary > expired decidedAt fails closed as approval_stale
+(pass) approval binding and replay trust boundary > unparseable decidedAt fails closed
+(pass) approval binding and replay trust boundary > replayed proof on a new idempotency key fails closed; same key still replays
+(pass) approval binding and replay trust boundary > fixture trust mode cannot become production trust
+
+src/contract.test.ts:
+(pass) project machine contract 0.1.0 > schemaVersion is ratified 0.1.0
+(pass) project machine contract 0.1.0 > InMemoryOperationStore.latest is additive and does not change the wire version
+(pass) project machine contract 0.1.0 > A3 canonical discover URL is GET /api/v1/project-capabilities
+(pass) project machine contract 0.1.0 > A2 revision is opaque string, never number on the wire
+(pass) project machine contract 0.1.0 > A1 ApprovalBinding is required; boolean approved is forbidden
+(pass) project machine contract 0.1.0 > A4 M2M is opaque Bearer; contract does not know JWT vs API key
+(pass) project machine contract 0.1.0 > A6 forms.submit is next-milestone, not M1
+(pass) project machine contract 0.1.0 > 1. accepted receipt can be looked up by operationId
+(pass) project machine contract 0.1.0 > 2. terminal states are succeeded | failed | conflict; no completed; processing is non-terminal
+(pass) project machine contract 0.1.0 > 3. same idempotency key + different payload → conflict
+(pass) project machine contract 0.1.0 > 4. same key + same payload → replay
+(pass) project machine contract 0.1.0 > 5. capability vs policy vs availability errors are different codes
+(pass) project machine contract 0.1.0 > 6. approval bind rejects missing revision or admin authority
+(pass) project machine contract 0.1.0 > 7. unsupported ≠ unavailable; MOCK ≠ LIVE; OFFLINE ≠ unsupported
+(pass) project machine contract 0.1.0 > 8. stale approval on publish is approval_stale
+(pass) project machine contract 0.1.0 > 9. client poll timeout is unknown, not failed
+(pass) project machine contract 0.1.0 > 10. T4-2 discovery states and webs write sequence reach succeeded + public URL
+(pass) project machine contract 0.1.0 > 12. wrong projectId is forbidden, not a second error taxonomy
+(pass) project machine contract 0.1.0 > 13. expectedRevision mismatch is conflict_revision
+(pass) project machine contract 0.1.0 > forged ApprovalBinding with valid fields is not an authentic human decision
+(pass) project machine contract 0.1.0 > equivalent JSON key order is not a false idempotency conflict; trace metadata is ignored
+(pass) project machine contract 0.1.0 > same key with a different operation or resource conflicts
+(pass) project machine contract 0.1.0 > HMAC proof authenticates a human decision; tampered proof is rejected
+(pass) project machine contract 0.1.0 > approval trust boundary: fixture secret needs explicit opt-in; production refuses it
+(pass) project machine contract 0.1.0 > service-mode store refuses fixture proofs; accepts the configured service secret
+(pass) project machine contract 0.1.0 > public verify URL policy denies SSRF and non-JSON
+(pass) project machine contract 0.1.0 > scope is per request, not the union of all principals
+
+  41 pass
+  0 fail
+  216 expect() calls
+Ran 41 tests across 3 files. [75.00ms]
+EXIT:0
+END 2026-09-15T20:44:45Z

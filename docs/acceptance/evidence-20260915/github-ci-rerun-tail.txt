@@ -1,0 +1,80 @@
+test and typecheck	Run bun test	2026-09-15T20:49:37.4028431Z ^[[36;1mbun test^[[0m
+test and typecheck	Run bun test	2026-09-15T20:49:37.4084915Z shell: /usr/bin/bash -e {0}
+test and typecheck	Run bun test	2026-09-15T20:49:37.4085357Z ##[endgroup]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4196598Z bun test v1.4.0 (34cbb9a40)
+test and typecheck	Run bun test	2026-09-15T20:49:37.4309884Z
+test and typecheck	Run bun test	2026-09-15T20:49:37.4331067Z ##[group]src/contract.test.ts:
+test and typecheck	Run bun test	2026-09-15T20:49:37.4500753Z (pass) project machine contract 0.1.0 > schemaVersion is ratified 0.1.0 [0.11ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4530341Z (pass) project machine contract 0.1.0 > InMemoryOperationStore.latest is additive and does not change the wire version [0.19ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4540384Z (pass) project machine contract 0.1.0 > A3 canonical discover URL is GET /api/v1/project-capabilities [0.06ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4550256Z (pass) project machine contract 0.1.0 > A2 revision is opaque string, never number on the wire [0.55ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4560323Z (pass) project machine contract 0.1.0 > A1 ApprovalBinding is required; boolean approved is forbidden [0.46ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4562050Z (pass) project machine contract 0.1.0 > A4 M2M is opaque Bearer; contract does not know JWT vs API key [0.18ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4563469Z (pass) project machine contract 0.1.0 > A6 forms.submit is next-milestone, not M1 [0.11ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4564804Z (pass) project machine contract 0.1.0 > 1. accepted receipt can be looked up by operationId [1.21ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4566959Z (pass) project machine contract 0.1.0 > 2. terminal states are succeeded | failed | conflict; no completed; processing is non-terminal [0.15ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4568931Z (pass) project machine contract 0.1.0 > 3. same idempotency key + different payload → conflict [0.30ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4570463Z (pass) project machine contract 0.1.0 > 4. same key + same payload → replay [0.19ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4571753Z (pass) project machine contract 0.1.0 > 5. capability vs policy vs availability errors are different codes [0.18ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4573173Z (pass) project machine contract 0.1.0 > 6. approval bind rejects missing revision or admin authority [0.07ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4574759Z (pass) project machine contract 0.1.0 > 7. unsupported ≠ unavailable; MOCK ≠ LIVE; OFFLINE ≠ unsupported [0.09ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4576125Z (pass) project machine contract 0.1.0 > 8. stale approval on publish is approval_stale [1.40ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4610090Z (pass) project machine contract 0.1.0 > 9. client poll timeout is unknown, not failed [6.04ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4630124Z (pass) project machine contract 0.1.0 > 10. T4-2 discovery states and webs write sequence reach succeeded + public URL [1.28ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4670058Z (pass) project machine contract 0.1.0 > 12. wrong projectId is forbidden, not a second error taxonomy [0.10ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4671351Z (pass) project machine contract 0.1.0 > 13. expectedRevision mismatch is conflict_revision [0.13ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4690303Z (pass) project machine contract 0.1.0 > forged ApprovalBinding with valid fields is not an authentic human decision [0.10ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4710252Z (pass) project machine contract 0.1.0 > equivalent JSON key order is not a false idempotency conflict; trace metadata is ignored [0.23ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4750042Z (pass) project machine contract 0.1.0 > same key with a different operation or resource conflicts [0.29ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4770217Z (pass) project machine contract 0.1.0 > HMAC proof authenticates a human decision; tampered proof is rejected [0.13ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4780506Z (pass) project machine contract 0.1.0 > approval trust boundary: fixture secret needs explicit opt-in; production refuses it [0.38ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4782440Z (pass) project machine contract 0.1.0 > service-mode store refuses fixture proofs; accepts the configured service secret [0.23ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4784067Z (pass) project machine contract 0.1.0 > public verify URL policy denies SSRF and non-JSON [0.24ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4785555Z (pass) project machine contract 0.1.0 > scope is per request, not the union of all principals [0.17ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4786888Z
+test and typecheck	Run bun test	2026-09-15T20:49:37.4787671Z ##[endgroup]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4788057Z
+test and typecheck	Run bun test	2026-09-15T20:49:37.4788706Z ##[group]src/version-pins.test.ts:
+test and typecheck	Run bun test	2026-09-15T20:49:37.4789843Z (pass) wire versus package version pins > wire 0.1.0 is distinct from package 0.1.3 [0.06ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4791123Z (pass) wire versus package version pins > this package lockfile is paired with package.json [0.03ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4792443Z (pass) wire versus package version pins > release tag pin is immutable; floating refs are refused [0.31ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4793786Z (pass) wire versus package version pins > discover negotiates wire version, not package version [0.61ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4795129Z (pass) wire versus package version pins > src ships one contract module; types.ts is a re-export [0.24ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4795992Z
+test and typecheck	Run bun test	2026-09-15T20:49:37.4796561Z ##[endgroup]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4796950Z
+test and typecheck	Run bun test	2026-09-15T20:49:37.4797537Z ##[group]src/approval-trust.test.ts:
+test and typecheck	Run bun test	2026-09-15T20:49:37.4798642Z (pass) approval binding and replay trust boundary > changing request action without re-binding is approval_stale [0.24ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4800527Z (pass) approval binding and replay trust boundary > changing request resource without re-binding is approval_stale [0.18ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4802099Z (pass) approval binding and replay trust boundary > changing request revision without re-binding is approval_stale [0.12ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4803744Z (pass) approval binding and replay trust boundary > rewriting bind fields without re-signing fails closed (HMAC) [0.31ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4804983Z (pass) approval binding and replay trust boundary > missing proof fails closed [0.17ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4806264Z (pass) approval binding and replay trust boundary > expired decidedAt fails closed as approval_stale [0.15ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4807705Z (pass) approval binding and replay trust boundary > unparseable decidedAt fails closed [0.12ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4809867Z (pass) approval binding and replay trust boundary > replayed proof on a new idempotency key fails closed; same key still replays [0.26ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4811600Z (pass) approval binding and replay trust boundary > fixture trust mode cannot become production trust [0.06ms]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4812511Z
+test and typecheck	Run bun test	2026-09-15T20:49:37.4813129Z ##[endgroup]
+test and typecheck	Run bun test	2026-09-15T20:49:37.4813521Z
+test and typecheck	Run bun test	2026-09-15T20:49:37.4813842Z  41 pass
+test and typecheck	Run bun test	2026-09-15T20:49:37.4814358Z  0 fail
+test and typecheck	Run bun test	2026-09-15T20:49:37.4814875Z  216 expect() calls
+test and typecheck	Run bun test	2026-09-15T20:49:37.4815466Z Ran 41 tests across 3 files. [58.00ms]
+test and typecheck	Post Run oven-sh/setup-bun@v2	﻿2026-09-15T20:49:37.4981208Z Post job cleanup.
+test and typecheck	Post Run actions/checkout@v4	﻿2026-09-15T20:49:37.7838401Z Node 20 is being deprecated. This workflow is running with Node 24 by default. If you need to temporarily use Node 20, you can set the ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION=true environment variable. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:37.7840631Z Post job cleanup.
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:37.9190080Z [command]/usr/bin/git version
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:37.9279978Z git version 2.55.0
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:37.9420366Z Temporarily overriding HOME='/home/runner/work/_temp/a72cff8b-42e8-4f5f-8eab-2f06010fbdcc' before making global git config changes
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:37.9434416Z Adding repository directory to the temporary git global config as a safe directory
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:37.9450325Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/project-machine-contract/project-machine-contract
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:37.9540728Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:37.9650698Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:38.0390117Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:38.0435087Z http.https://github.com/.extraheader
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:38.0501785Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:38.0661227Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:38.0975789Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+test and typecheck	Post Run actions/checkout@v4	2026-09-15T20:49:38.1096330Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+test and typecheck	Complete job	﻿2026-09-15T20:49:38.1882509Z Cleaning up orphan processes
+test and typecheck	Complete job	2026-09-15T20:49:38.2328523Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

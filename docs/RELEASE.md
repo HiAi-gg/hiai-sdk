@@ -37,3 +37,7 @@ Wire/schema stays **`0.1.0`** (`PROJECT_MACHINE_CONTRACT_VERSION`). Package vers
 ## Current coordinator mandate — 2026-09-13
 
 The owner explicitly authorized this portfolio coordinator to push independently accepted source changes to existing GitHub repositories. That scoped mandate permits the source commit on main in this run. It does not request publishing a new package version or changing tags. Remote v0.1.3 already exists and resolves to f0bfc22eeefb6b16004dd6bd5129059a046bf3e9; preserve it. New changes on main remain unreleased.
+
+## 2026-09-15 night
+
+Grok implements in this tree; Codex reviews and accepts. Project `AGENTS.md` still: owner alone pushes and tags. Do not retag `v0.1.3`. Do not publish npm. Unreleased freshness/replay on `main` (`507c7de`) needs a **new** package version if it is to be a release pin. This night does not cut that version.

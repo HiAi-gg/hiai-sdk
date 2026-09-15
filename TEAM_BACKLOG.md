@@ -1,18 +1,19 @@
 # Team backlog — project-machine-contract
 
-Source audit: **2026-09-13**. Kind: **library**.
-Baseline HEAD: `f0bfc22eeefb6b16004dd6bd5129059a046bf3e9`; branch: `main`.
+Source audit: **2026-09-13**, rechecked **2026-09-15**. Kind: **library**.
+Baseline HEAD: `507c7deca63c4a9e9e17550ebb290bf296559cf5` on `main` (origin in sync). Tagged release `v0.1.3` remains `f0bfc22eeefb6b16004dd6bd5129059a046bf3e9`.
 
-Coordination and acceptance: [TEAM_HANDOFF.md](../TEAM_HANDOFF.md).
+Coordination and acceptance: [TEAM_HANDOFF.md](../TEAM_HANDOFF.md). Night packet: [docs/acceptance/NEXT-NIGHT-20260915.md](docs/acceptance/NEXT-NIGHT-20260915.md).
 
 ## Current reconciliation
 
-No roadmap existed. Package 0.1.3 has wire contract 0.1.0; HMAC and fail-closed approval trust are already implemented.
+No roadmap existed. Package 0.1.3 has wire contract 0.1.0; HMAC, fail-closed approval trust, freshness, and consumed-proof replay are implemented on `main`.
 
-Source checks support this note; they do not certify the running app. Prior live/CI/test claims are historical until rechecked. GitHub freshness was not verified.
+2026-09-15 recheck (do not treat the 00:08Z registry as live): annotated tag `v0.1.3` exists remotely; GitHub Actions `contract` run `34765501899` succeeded on `507c7de` at 2026-09-15T20:49:41Z (41 pass / 0 fail). This tree is a library, not a website.
 
 Recent local commits:
 
+- `507c7de Harden approval replay and expiry checks; add contract verification`
 - `f0bfc22 Document the file:/github:#tag pin strategy and the human push step for package 0.1.3.`
 - `b14c1f6 Re-sign the mock write sequence approval after re-binding action, resource, and revision.`
 - `6115dac Fail-close the approval trust boundary: fixture proof needs PROJECT_MACHINE_TRUST_MODE=fixture; add isRejected guard and package 0.1.3.`
@@ -47,7 +48,7 @@ Effort is a planning estimate, not a deadline. Confirm the first task baseline b
 - [x] **P2** · status: **accepted** · owner: **grok-cli** · effort: M-L: about 1-2 day
 - Depends on: PROJECT-MACHINE-CONTRACT-T01.
 - Acceptance: Wire 0.1.0 versus package 0.1.3 distinguished; consumers negotiate consistently; release pins immutable and lockfiles paired.
-- Evidence: [docs/acceptance/GROK-20260913.md](docs/acceptance/GROK-20260913.md), [docs/CONSUMER-PINS.md](docs/CONSUMER-PINS.md). Sibling specs were read-only; SHA consumers stay frozen until the owner publishes `v0.1.3`.
+- Evidence: [docs/acceptance/GROK-20260913.md](docs/acceptance/GROK-20260913.md), [docs/CONSUMER-PINS.md](docs/CONSUMER-PINS.md), [docs/acceptance/NEXT-NIGHT-20260915.md](docs/acceptance/NEXT-NIGHT-20260915.md). Sibling specs were read-only. `v0.1.3` exists at `f0bfc22`; SHA consumers already freeze that commit. Unreleased `main` (`507c7de`) needs a future package version.
 - Delivery: dated acceptance report. Coordinator marks accepted.
 
 ### PROJECT-MACHINE-CONTRACT-T03 — Add contract CI and prepare a human-release checklist
@@ -55,7 +56,7 @@ Effort is a planning estimate, not a deadline. Confirm the first task baseline b
 - [x] **P2** · status: **accepted** · owner: **grok-cli** · effort: M-L: about 1-2 days
 - Depends on: PROJECT-MACHINE-CONTRACT-T01.
 - Acceptance: test/typecheck clean-source evidence; no duplicate library copies; owner alone performs remote push/tag per README.
-- Evidence: [docs/acceptance/GROK-20260913.md](docs/acceptance/GROK-20260913.md), `.github/workflows/ci.yml`, [docs/RELEASE.md](docs/RELEASE.md). Local helper: `bun test` 41 pass / 0 fail exit 0; `bun run typecheck` exit 0. Remote CI not run.
+- Evidence: [docs/acceptance/GROK-20260913.md](docs/acceptance/GROK-20260913.md), `.github/workflows/ci.yml`, [docs/RELEASE.md](docs/RELEASE.md), [docs/acceptance/NEXT-NIGHT-20260915.md](docs/acceptance/NEXT-NIGHT-20260915.md). Local 2026-09-15: `bun test` 41 pass / 0 fail exit 0; `bun run typecheck` exit 0; `bun install --frozen-lockfile` exit 0. Remote CI re-run on `507c7de`: success, https://github.com/HiAi-gg/project-machine-contract/actions/runs/34765501899
 - Delivery: dated acceptance report. Coordinator marks accepted.
 
 ## Verification entry points
