@@ -20,8 +20,10 @@ import {
 	isArticleTranslationOperation,
 	isM1Operation,
 	isRejected,
+	operationFingerprint,
 	projectPublicArticleTranslation,
 	readArticleTranslationCapability,
+	SOURCE_ARTICLE_REVISION_CAS,
 	requiredScopeForOperation,
 	resolvePublicTranslationVerifyUrl,
 	runEditorialWriteSequence,
@@ -44,13 +46,12 @@ function translationRequest(
 	operation: "articles.translations.draft" | "articles.translations.get" | "articles.translations.publish",
 	overrides: Partial<OperationRequest> = {},
 ): Omit<OperationRequest, "approval"> {
-	const targetLocale =
-		typeof overrides.payload === "object" &&
-		overrides.payload &&
-		!Array.isArray(overrides.payload) &&
-		typeof (overrides.payload as { targetLocale?: unknown }).targetLocale === "string"
-			? (overrides.payload as { targetLocale: string }).targetLocale
-			: TARGET;
+	const { payload: payloadOverride, ...rest } = overrides;
+	const extra =
+		payloadOverride && typeof payloadOverride === "object" && !Array.isArray(payloadOverride)
+			? (payloadOverride as Record<string, unknown>)
+			: {};
+	const targetLocale = typeof extra.targetLocale === "string" ? extra.targetLocale : TARGET;
 	return {
 		operation,
 		projectId: "webs",
@@ -61,10 +62,12 @@ function translationRequest(
 		payload: {
 			sourceLocale: SOURCE,
 			targetLocale,
+			sourceArticleRevision: "rev-5",
 			...(operation === "articles.translations.draft" ? { title: "Privet", body: "Chernovik" } : {}),
+			...extra,
 		},
 		idempotencyKey: `${operation}-1`,
-		...overrides,
+		...rest,
 	};
 }
 
@@ -221,6 +224,7 @@ describe("article translation operations", () => {
 		const stored = project.translations.get(resourceId());
 		expect(stored?.status).toBe("draft");
 		expect(stored?.revision).toBe("rev-1");
+		expect(stored?.sourceArticleRevision).toBe("rev-5");
 		expect(stored?.publicUrl).toBeUndefined();
 		expect(project.articles.get(ARTICLE_ID)?.revision).toBe("rev-5");
 		expect(
@@ -230,6 +234,7 @@ describe("article translation operations", () => {
 				articleId: ARTICLE_ID,
 				targetLocale: TARGET,
 				revision: stored!.revision,
+				sourceArticleRevision: stored!.sourceArticleRevision,
 				title: stored!.title,
 				body: stored!.body,
 			}),
@@ -269,19 +274,24 @@ describe("article translation operations", () => {
 			articleId: ARTICLE_ID,
 			targetLocale: TARGET,
 			revision: live!.revision,
+			sourceArticleRevision: live!.sourceArticleRevision,
 			title: live!.title,
 			body: live!.body,
 		});
 		expect(projected?.status).toBe("published");
 		expect(projected?.locale).toBe("ru");
+		expect(projected?.sourceArticleRevision).toBe("rev-5");
+		expect(projected?.sourceRevision).toBe("rev-5");
 		const proved = assessPublicArticleTranslation({
 			json: projected,
 			articleId: ARTICLE_ID,
 			targetLocale: TARGET,
 			sourceLocale: SOURCE,
 			revision: "rev-2",
+			sourceArticleRevision: "rev-5",
 		});
 		expect(proved.ok).toBe(true);
+		if (proved.ok) expect(proved.sourceArticleRevision).toBe("rev-5");
 
 		const edited = project.store.accept(
 			bind(
@@ -306,6 +316,7 @@ describe("article translation operations", () => {
 				articleId: ARTICLE_ID,
 				targetLocale: TARGET,
 				revision: redraft!.revision,
+				sourceArticleRevision: redraft!.sourceArticleRevision,
 				title: redraft!.title,
 				body: redraft!.body,
 			}),
@@ -381,6 +392,7 @@ describe("article translation operations", () => {
 			body: "Chernovik",
 			status: "draft",
 			revision: "rev-2",
+			sourceArticleRevision: "rev-5",
 		});
 		const staleRevision = project.store.accept(
 			bind(
@@ -546,6 +558,7 @@ describe("article translation operations", () => {
 			body: "Was",
 			status: "draft",
 			revision: "rev-2",
+			sourceArticleRevision: "rev-5",
 		});
 		project.seedTranslation({
 			articleId: ARTICLE_ID,
@@ -555,6 +568,7 @@ describe("article translation operations", () => {
 			body: "Era",
 			status: "published",
 			revision: "rev-4",
+			sourceArticleRevision: "rev-5",
 			publicUrl: "/articles/note-demo?lang=pt",
 		});
 
@@ -687,6 +701,167 @@ describe("article translation operations", () => {
 		expect(project.translations.get(resourceId("pt"))?.publicUrl).toBeUndefined();
 	});
 
+	test("sourceArticleRevision is required, fingerprinted, and mismatched heads are rejected", () => {
+		expect(SOURCE_ARTICLE_REVISION_CAS).toBe("site-adapter");
+		const project = machine();
+		const missingPayload = translationRequest("articles.translations.draft", { idempotencyKey: "src-missing" });
+		const missingFields = { ...(missingPayload.payload as Record<string, unknown>) };
+		delete missingFields.sourceArticleRevision;
+		delete missingFields.sourceRevision;
+		const missing = project.store.accept(bind({ ...missingPayload, payload: missingFields }));
+		expect(isRejected(missing)).toBe(true);
+		if (isRejected(missing)) {
+			expect(missing.http).toBe(400);
+			expect(missing.error.code).toBe("invalid_input");
+		}
+
+		const numeric = project.store.accept(
+			bind(
+				translationRequest("articles.translations.draft", {
+					idempotencyKey: "src-numeric",
+					payload: { sourceArticleRevision: 12 },
+				}),
+			),
+		);
+		expect(isRejected(numeric)).toBe(true);
+		if (isRejected(numeric)) expect(numeric.error.code).toBe("invalid_input");
+
+		const alias = project.store.accept(
+			bind(
+				translationRequest("articles.translations.draft", {
+					idempotencyKey: "src-alias",
+					payload: { sourceArticleRevision: "rev-5", sourceRevision: "rev-4" },
+				}),
+			),
+		);
+		expect(isRejected(alias)).toBe(true);
+		if (isRejected(alias)) expect(alias.error.code).toBe("invalid_input");
+
+		const staleHead = project.store.accept(
+			bind(
+				translationRequest("articles.translations.draft", {
+					idempotencyKey: "src-stale-head",
+					payload: { sourceArticleRevision: "rev-4" },
+				}),
+			),
+		);
+		expect(isRejected(staleHead)).toBe(true);
+		if (isRejected(staleHead)) {
+			expect(staleHead.http).toBe(409);
+			expect(staleHead.error.code).toBe("conflict_revision");
+		}
+
+		const named = translationRequest("articles.translations.draft", { idempotencyKey: "src-fp" });
+		const otherSource = translationRequest("articles.translations.draft", {
+			idempotencyKey: "src-fp",
+			payload: { sourceArticleRevision: "rev-9" },
+		});
+		expect(operationFingerprint(named)).not.toBe(operationFingerprint(otherSource));
+		const accepted = project.store.accept(bind(named));
+		if (isRejected(accepted)) throw new Error(accepted.error.message);
+		const conflicted = project.store.accept(bind(otherSource));
+		expect(isRejected(conflicted)).toBe(true);
+		if (isRejected(conflicted)) expect(conflicted.error.code).toBe("conflict");
+
+		const articleStillOptional = project.store.accept(
+			bind({
+				operation: "articles.update",
+				projectId: "webs",
+				environment: "dev",
+				resource: { type: "article", id: ARTICLE_ID },
+				revision: "rev-5",
+				action: "articles.update",
+				payload: { body: "No sourceArticleRevision on articles.update" },
+				idempotencyKey: "article-without-source-rev",
+			}),
+		);
+		if (isRejected(articleStillOptional)) throw new Error(articleStillOptional.error.message);
+		expect(articleStillOptional.status).toBe("accepted");
+
+		const blind = new InMemoryOperationStore(websWriteCapabilities());
+		blind.setApprovalProofSecrets([FIXTURE_APPROVAL_PROOF_SECRET]);
+		blind.grantScopes(["project:read", "draft:write", "publish"]);
+		blind.setRevisionLookup(() => undefined);
+		const unseenHead = blind.accept(
+			bind(
+				translationRequest("articles.translations.draft", {
+					idempotencyKey: "src-unseen-head",
+					payload: { sourceArticleRevision: "rev-from-adapter" },
+				}),
+			),
+		);
+		if (isRejected(unseenHead)) throw new Error(unseenHead.error.message);
+		expect(unseenHead.status).toBe("accepted");
+
+		project.seedTranslation({
+			articleId: ARTICLE_ID,
+			sourceLocale: SOURCE,
+			targetLocale: "es",
+			title: "Hola",
+			body: "Viejo",
+			status: "draft",
+			revision: "rev-1",
+			sourceArticleRevision: "rev-4",
+		});
+		const publishMismatch = project.store.accept(
+			bind(
+				translationRequest("articles.translations.publish", {
+					revision: "rev-1",
+					expectedRevision: "rev-1",
+					idempotencyKey: "src-publish-mismatch",
+					resource: { type: "article-translation", id: resourceId("es") },
+					payload: { targetLocale: "es", sourceArticleRevision: "rev-5" },
+				}),
+			),
+		);
+		if (isRejected(publishMismatch)) throw new Error(publishMismatch.error.message);
+		const publishReceipt = project.runAccepted(publishMismatch.operationId);
+		expect(publishReceipt.status).toBe("failed");
+		expect(publishReceipt.error?.code).toBe("conflict_revision");
+		expect(project.translations.get(resourceId("es"))?.sourceArticleRevision).toBe("rev-4");
+		expect(project.translations.get(resourceId("es"))?.status).toBe("draft");
+
+		const readMismatch = project.store.accept(
+			translationRequest("articles.translations.get", {
+				idempotencyKey: "src-read-mismatch",
+				resource: { type: "article-translation", id: resourceId("es") },
+				payload: { targetLocale: "es", sourceArticleRevision: "rev-5" },
+			}),
+		);
+		if (isRejected(readMismatch)) throw new Error(readMismatch.error.message);
+		const readReceipt = project.runAccepted(readMismatch.operationId);
+		expect(readReceipt.status).toBe("failed");
+		expect(readReceipt.error?.code).toBe("conflict_revision");
+
+		const publicMismatch = assessPublicArticleTranslation({
+			json: {
+				id: ARTICLE_ID,
+				locale: TARGET,
+				revision: "rev-2",
+				status: "published",
+				sourceArticleRevision: "rev-4",
+				title: "Privet",
+				content: "Public",
+			},
+			articleId: ARTICLE_ID,
+			targetLocale: TARGET,
+			sourceLocale: SOURCE,
+			revision: "rev-2",
+			sourceArticleRevision: "rev-5",
+		});
+		expect(publicMismatch.ok).toBe(false);
+		if (!publicMismatch.ok) expect(publicMismatch.reason).toBe("public_source_revision_mismatch");
+		const publicMissing = assessPublicArticleTranslation({
+			json: { id: ARTICLE_ID, locale: TARGET, revision: "rev-2", status: "published", title: "Privet", content: "Public" },
+			articleId: ARTICLE_ID,
+			targetLocale: TARGET,
+			revision: "rev-2",
+			sourceArticleRevision: "rev-5",
+		});
+		expect(publicMissing.ok).toBe(false);
+		if (!publicMissing.ok) expect(publicMissing.reason).toBe("public_source_revision_missing");
+	});
+
 	test("existing article write sequence still publishes the source article", async () => {
 		const project = createMockProjectMachine(websWriteCapabilities());
 		const { article, receipts } = await runEditorialWriteSequence(project);
@@ -775,6 +950,7 @@ describe("article translation operations", () => {
 			targetLocale: TARGET,
 			sourceLocale: SOURCE,
 			revision: "rev-2",
+			sourceArticleRevision: "rev-5",
 			fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
 				seen.push({ url: String(input), init });
 				return new Response(
@@ -783,6 +959,8 @@ describe("article translation operations", () => {
 						locale: TARGET,
 						revision: "rev-2",
 						status: "published",
+						sourceArticleRevision: "rev-5",
+						sourceRevision: "rev-5",
 						title: "Privet",
 						content: "Public copy",
 					}),
@@ -792,7 +970,15 @@ describe("article translation operations", () => {
 		});
 		expect(verified.ok).toBe(true);
 		if (verified.ok) {
-			expect(Object.keys(verified).sort()).toEqual(["articleId", "locale", "ok", "revision", "url"]);
+			expect(Object.keys(verified).sort()).toEqual([
+				"articleId",
+				"locale",
+				"ok",
+				"revision",
+				"sourceArticleRevision",
+				"url",
+			]);
+			expect(verified.sourceArticleRevision).toBe("rev-5");
 			expect(verified.url).toBe("http://127.0.0.1:3018/articles/note-demo?lang=ru");
 		}
 		expect(seen).toHaveLength(1);

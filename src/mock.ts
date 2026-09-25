@@ -11,6 +11,7 @@ import {
 	isArticleTranslationOperation,
 	parseArticleTranslationResourceId,
 	publicArticleTranslationPath,
+	readSourceArticleRevision,
 	resourceKey,
 	signApprovalBinding,
 } from "./contract";
@@ -30,6 +31,8 @@ export type MockArticleTranslation = {
 	articleId: string;
 	sourceLocale: string;
 	targetLocale: string;
+	/** Opaque source article revision this translation was written from. */
+	sourceArticleRevision: string;
 	title: string;
 	body: string;
 	status: "draft" | "published";
@@ -275,8 +278,13 @@ function applyTranslation(
 	if (!parent) return { ok: false, code: "not_found" };
 	const guard = translationRevisionGuard(req, existing);
 	if (guard) return guard;
+	const sourceArticle = readSourceArticleRevision(payload);
+	if (!sourceArticle.ok) return { ok: false, code: "invalid_input" };
 	if (req.operation === "articles.translations.get") {
 		if (!existing) return { ok: false, code: "not_found" };
+		if (existing.sourceArticleRevision !== sourceArticle.sourceArticleRevision) {
+			return { ok: false, code: "conflict_revision" };
+		}
 		return existing;
 	}
 	if (req.operation === "articles.translations.draft") {
@@ -291,6 +299,7 @@ function applyTranslation(
 			articleId: parsed.articleId,
 			sourceLocale: String(payload.sourceLocale),
 			targetLocale: parsed.targetLocale,
+			sourceArticleRevision: sourceArticle.sourceArticleRevision,
 			title,
 			body,
 			status: "draft",
@@ -301,8 +310,12 @@ function applyTranslation(
 	}
 	if (req.operation === "articles.translations.publish") {
 		if (!existing) return { ok: false, code: "not_found" };
+		if (existing.sourceArticleRevision !== sourceArticle.sourceArticleRevision) {
+			return { ok: false, code: "conflict_revision" };
+		}
 		const published: MockArticleTranslation = {
 			...existing,
+			sourceArticleRevision: existing.sourceArticleRevision,
 			status: "published",
 			revision: nextRevision(existing.revision),
 			publicUrl: publicArticleTranslationPath(parsed.articleId, parsed.targetLocale),

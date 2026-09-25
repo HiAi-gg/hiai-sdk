@@ -202,7 +202,7 @@ export class InMemoryOperationStore {
 	/**
 	 * Draft and publish compare both revision and expectedRevision to the target locale head.
 	 * Approval already has to match request.revision, so it binds that same head.
-	 * Parent article revisions are a different resource. Identical idempotency replays and
+	 * The target-locale head is not the source article head. Identical idempotency replays and
 	 * same-key payload conflicts skip this check so the receipt rules stay ahead of CAS.
 	 * Get stays a read: missing locale is not_found; expectedRevision uses the generic CAS below.
 	 */
@@ -234,6 +234,35 @@ export class InMemoryOperationStore {
 		if (req.expectedRevision !== undefined) {
 			return {
 				error: { code: "conflict_revision", message: "Resource revision changed; re-read" },
+				http: 409,
+			};
+		}
+		return null;
+	}
+
+	/**
+	 * When the adapter's revision lookup knows `{ type: "article", id }`, draft and publish
+	 * must name that source head. Undefined means this package cannot see the row; the site
+	 * adapter must still refuse a stale sourceArticleRevision. See SOURCE_ARTICLE_REVISION_CAS.
+	 * Get does not CAS the live source head: readback confirms the revision stored on the translation.
+	 */
+	private sourceArticleHead(
+		req: OperationRequest,
+		sourceArticleRevision: string,
+		articleId: string,
+		decision: IdempotencyDecision | undefined,
+	): { error: ProjectError; http: number } | null {
+		if (req.operation === "articles.translations.get") return null;
+		if (decision?.kind === "replay" || decision?.kind === "conflict") return null;
+		if (!this.revisionLookup) return null;
+		const head = this.revisionLookup({ type: "article", id: articleId });
+		if (head === undefined) return null;
+		if (head !== sourceArticleRevision) {
+			return {
+				error: {
+					code: "conflict_revision",
+					message: "sourceArticleRevision does not match the source article head",
+				},
 				http: 409,
 			};
 		}
@@ -288,6 +317,13 @@ export class InMemoryOperationStore {
 					http: locale.code === "unsupported" ? 422 : 400,
 				};
 			}
+			const sourceHead = this.sourceArticleHead(
+				req,
+				locale.sourceArticleRevision,
+				locale.articleId,
+				translationDecision,
+			);
+			if (sourceHead) return sourceHead;
 			const localeRevision = this.translationLocaleRevision(req, translationDecision);
 			if (localeRevision === "missing") translationMissing = true;
 			else if (localeRevision) return localeRevision;

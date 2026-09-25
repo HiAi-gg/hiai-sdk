@@ -7,6 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * Package 0.1.3 adds isRejected and PROJECT_MACHINE_TRUST_MODE.
  * Unreleased main adds approval freshness and consumed-proof replay. Wire stays 0.1.0.
  * Unreleased article-translation draft/get/publish ids and locale metadata are additive.
+ * Translation payloads require opaque sourceArticleRevision. Source-head CAS is the site adapter's.
  *
  * Handshake of Teams 1/2/4 is encoded here. Do not fork copies into
  * Kit / Post / Admin / each site. Canonical package home:
@@ -347,8 +348,51 @@ export type ArticleTranslationLocaleCheck =
 			readonly sourceLocale: string;
 			readonly targetLocale: string;
 			readonly articleId: string;
+			/** Opaque revision of the source article that this translation names. */
+			readonly sourceArticleRevision: string;
 	  }
 	| { readonly ok: false; readonly code: ProjectErrorCode; readonly message: string };
+
+/**
+ * Source-head compare-and-swap is the site adapter's job.
+ * `revisionLookup({ type: "article-translation", id })` is only the target-locale head.
+ * `revisionLookup({ type: "article", id: articleId })` is the source head when the adapter
+ * installed that lookup. Draft and publish then reject a different `sourceArticleRevision`.
+ * When that lookup returns undefined, this package does not invent a head: the adapter must
+ * still refuse the commit because the contract cannot see the article row.
+ * Idempotency binds `sourceArticleRevision` through `operationFingerprint`, which includes
+ * the payload. Approval HMAC stays project, environment, resource, translation revision,
+ * and action. A different source revision is a different payload, so the same idempotency
+ * key conflicts instead of replaying the approved receipt.
+ */
+export const SOURCE_ARTICLE_REVISION_CAS = "site-adapter" as const;
+
+/** Canonical wire field. `sourceRevision` is an alias and must be the same opaque string. */
+export function readSourceArticleRevision(
+	payload: unknown,
+): { readonly ok: true; readonly sourceArticleRevision: string } | { readonly ok: false; readonly code: "invalid_input"; readonly message: string } {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+		return { ok: false, code: "invalid_input", message: "sourceArticleRevision is required" };
+	}
+	const rec = payload as Record<string, unknown>;
+	const primary = rec.sourceArticleRevision;
+	const alias = rec.sourceRevision;
+	if (rejectNumericRevision(primary) || rejectNumericRevision(alias)) {
+		return { ok: false, code: "invalid_input", message: "sourceArticleRevision must be an opaque string" };
+	}
+	if (primary !== undefined && alias !== undefined && primary !== alias) {
+		return {
+			ok: false,
+			code: "invalid_input",
+			message: "sourceRevision does not match sourceArticleRevision",
+		};
+	}
+	const chosen = primary !== undefined ? primary : alias;
+	if (!isOpaqueRevision(chosen)) {
+		return { ok: false, code: "invalid_input", message: "sourceArticleRevision is required" };
+	}
+	return { ok: true, sourceArticleRevision: chosen };
+}
 
 export function validateArticleTranslationRequest(
 	caps: Pick<ProjectCapabilities, "articleTranslations">,
@@ -396,6 +440,8 @@ export function validateArticleTranslationRequest(
 	if (!parsed || parsed.targetLocale !== targetLocale) {
 		return { ok: false, code: "invalid_input", message: "resource.id must be articleId:targetLocale" };
 	}
+	const sourceArticle = readSourceArticleRevision(rec);
+	if (!sourceArticle.ok) return sourceArticle;
 	if (req.operation === "articles.translations.draft") {
 		const title = rec.title;
 		const body = rec.body ?? rec.content;
@@ -405,7 +451,13 @@ export function validateArticleTranslationRequest(
 			return { ok: false, code: "invalid_input", message: "translation draft requires title or body" };
 		}
 	}
-	return { ok: true, sourceLocale, targetLocale, articleId: parsed.articleId };
+	return {
+		ok: true,
+		sourceLocale,
+		targetLocale,
+		articleId: parsed.articleId,
+		sourceArticleRevision: sourceArticle.sourceArticleRevision,
+	};
 }
 
 // ---------------------------------------------------------------------------
@@ -1014,10 +1066,18 @@ export type PublicTranslationFailureReason =
 	| "public_source_locale_leak"
 	| "public_locale_mismatch"
 	| "public_resource_mismatch"
-	| "public_revision_mismatch";
+	| "public_revision_mismatch"
+	| "public_source_revision_missing"
+	| "public_source_revision_mismatch";
 
 export type PublicTranslationAssessment =
-	| { readonly ok: true; readonly locale: string; readonly revision: string; readonly articleId: string }
+	| {
+			readonly ok: true;
+			readonly locale: string;
+			readonly revision: string;
+			readonly articleId: string;
+			readonly sourceArticleRevision: string;
+	  }
 	| { readonly ok: false; readonly reason: PublicTranslationFailureReason };
 
 /**
@@ -1031,6 +1091,8 @@ export function assessPublicArticleTranslation(input: {
 	readonly targetLocale: string;
 	readonly sourceLocale?: string;
 	readonly revision: string;
+	/** When set, the public body must name this exact source article revision. */
+	readonly sourceArticleRevision?: string;
 }): PublicTranslationAssessment {
 	if (!input.json || typeof input.json !== "object" || Array.isArray(input.json)) {
 		return { ok: false, reason: "not_an_object" };
@@ -1055,7 +1117,18 @@ export function assessPublicArticleTranslation(input: {
 	if (typeof rec.revision !== "string" || rec.revision !== input.revision) {
 		return { ok: false, reason: "public_revision_mismatch" };
 	}
-	return { ok: true, locale, revision: rec.revision, articleId: id };
+	const publishedSource = readSourceArticleRevision(rec);
+	if (!publishedSource.ok) return { ok: false, reason: "public_source_revision_missing" };
+	if (input.sourceArticleRevision !== undefined && publishedSource.sourceArticleRevision !== input.sourceArticleRevision) {
+		return { ok: false, reason: "public_source_revision_mismatch" };
+	}
+	return {
+		ok: true,
+		locale,
+		revision: rec.revision,
+		articleId: id,
+		sourceArticleRevision: publishedSource.sourceArticleRevision,
+	};
 }
 
 /** Public projection of a published translation. Drafts return null so the draft body is not emitted. */
@@ -1065,16 +1138,20 @@ export function projectPublicArticleTranslation(input: {
 	readonly articleId: string;
 	readonly targetLocale: string;
 	readonly revision: string;
+	readonly sourceArticleRevision: string;
 	readonly title: string;
 	readonly body: string;
 }): Record<string, unknown> | null {
 	if (input.status !== "published" || !input.publicUrl) return null;
 	const target = canonicalizeArticleLocale(input.targetLocale);
 	if (!target || target !== input.targetLocale) return null;
+	if (!isOpaqueRevision(input.sourceArticleRevision) || rejectNumericRevision(input.sourceArticleRevision)) return null;
 	return {
 		id: input.articleId,
 		locale: target,
 		revision: input.revision,
+		sourceArticleRevision: input.sourceArticleRevision,
+		sourceRevision: input.sourceArticleRevision,
 		title: input.title,
 		content: input.body,
 		status: "published",
@@ -1116,10 +1193,18 @@ export async function verifyPublicArticleTranslation(input: {
 	readonly targetLocale: string;
 	readonly sourceLocale?: string;
 	readonly revision: string;
+	readonly sourceArticleRevision?: string;
 	readonly fetch?: typeof fetch;
 	readonly policy?: Partial<PublicVerifyPolicy>;
 }): Promise<
-	| { readonly ok: true; readonly url: string; readonly locale: string; readonly revision: string; readonly articleId: string }
+	| {
+			readonly ok: true;
+			readonly url: string;
+			readonly locale: string;
+			readonly revision: string;
+			readonly articleId: string;
+			readonly sourceArticleRevision: string;
+	  }
 	| { readonly ok: false; readonly url?: string; readonly reason: string }
 > {
 	const resolved = resolvePublicTranslationVerifyUrl(input);
@@ -1134,6 +1219,7 @@ export async function verifyPublicArticleTranslation(input: {
 		targetLocale: input.targetLocale,
 		sourceLocale: input.sourceLocale,
 		revision: input.revision,
+		sourceArticleRevision: input.sourceArticleRevision,
 	});
 	if (!assessed.ok) return { ok: false, url: resolved.url, reason: assessed.reason };
 	return {
@@ -1142,6 +1228,7 @@ export async function verifyPublicArticleTranslation(input: {
 		locale: assessed.locale,
 		revision: assessed.revision,
 		articleId: assessed.articleId,
+		sourceArticleRevision: assessed.sourceArticleRevision,
 	};
 }
 
