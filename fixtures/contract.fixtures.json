@@ -265,6 +265,29 @@
         "discoveryState": "MOCK",
         "not": "LIVE"
       }
+    },
+    {
+      "id": "discover.webs.article-translations",
+      "title": "Additive locale metadata. languages stays a language list and does not advertise pairs.",
+      "projectCapabilities": {
+        "projectId": "webs",
+        "contractVersion": "0.1.0",
+        "environment": "dev",
+        "availability": "up",
+        "mock": false,
+        "languages": ["en"],
+        "articleTranslations": {
+          "sourceLocales": ["en"],
+          "targetLocales": ["ru", "pt-br"]
+        },
+        "operations": [
+          { "id": "articles.list", "implemented": true },
+          { "id": "articles.get", "implemented": true },
+          { "id": "articles.translations.draft", "implemented": true, "requiresApproval": true },
+          { "id": "articles.translations.get", "implemented": true },
+          { "id": "articles.translations.publish", "implemented": true, "requiresApproval": true }
+        ]
+      }
     }
   ]
 }
