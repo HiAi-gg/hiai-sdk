@@ -8,13 +8,16 @@ import {
 	approvalFreshness,
 	approvalMatchesRequest,
 	approvalProofSecretsFromEnv,
+	articleTranslationRequiresApproval,
 	DEFAULT_APPROVAL_MAX_AGE_MS,
+	isArticleTranslationOperation,
 	isAuthenticApproval,
 	isOpaqueRevision,
 	isTerminalReceipt,
 	operationFingerprint,
 	rejectNumericRevision,
 	requiredScopeForOperation,
+	validateArticleTranslationRequest,
 	type MachineScope,
 } from "./contract";
 
@@ -196,6 +199,76 @@ export class InMemoryOperationStore {
 		return `${req.projectId}:${req.idempotencyKey}`;
 	}
 
+	/**
+	 * Draft and publish compare both revision and expectedRevision to the target locale head.
+	 * Approval already has to match request.revision, so it binds that same head.
+	 * The target-locale head is not the source article head. Identical idempotency replays and
+	 * same-key payload conflicts skip this check so the receipt rules stay ahead of CAS.
+	 * Get stays a read: missing locale is not_found; expectedRevision uses the generic CAS below.
+	 */
+	private translationLocaleRevision(
+		req: OperationRequest,
+		decision: IdempotencyDecision | undefined,
+	): { error: ProjectError; http: number } | "missing" | null {
+		if (!this.revisionLookup) return null;
+		const current = this.revisionLookup(req.resource);
+		if (
+			(req.operation === "articles.translations.get" || req.operation === "articles.translations.publish") &&
+			current === undefined
+		) {
+			return "missing";
+		}
+		if (req.operation !== "articles.translations.draft" && req.operation !== "articles.translations.publish") {
+			return null;
+		}
+		if (decision?.kind === "replay" || decision?.kind === "conflict") return null;
+		if (current !== undefined) {
+			if (req.expectedRevision !== current || req.revision !== current) {
+				return {
+					error: { code: "conflict_revision", message: "Resource revision changed; re-read" },
+					http: 409,
+				};
+			}
+			return null;
+		}
+		if (req.expectedRevision !== undefined) {
+			return {
+				error: { code: "conflict_revision", message: "Resource revision changed; re-read" },
+				http: 409,
+			};
+		}
+		return null;
+	}
+
+	/**
+	 * When the adapter's revision lookup knows `{ type: "article", id }`, draft and publish
+	 * must name that source head. Undefined means this package cannot see the row; the site
+	 * adapter must still refuse a stale sourceArticleRevision. See SOURCE_ARTICLE_REVISION_CAS.
+	 * Get does not CAS the live source head: readback confirms the revision stored on the translation.
+	 */
+	private sourceArticleHead(
+		req: OperationRequest,
+		sourceArticleRevision: string,
+		articleId: string,
+		decision: IdempotencyDecision | undefined,
+	): { error: ProjectError; http: number } | null {
+		if (req.operation === "articles.translations.get") return null;
+		if (decision?.kind === "replay" || decision?.kind === "conflict") return null;
+		if (!this.revisionLookup) return null;
+		const head = this.revisionLookup({ type: "article", id: articleId });
+		if (head === undefined) return null;
+		if (head !== sourceArticleRevision) {
+			return {
+				error: {
+					code: "conflict_revision",
+					message: "sourceArticleRevision does not match the source article head",
+				},
+				http: 409,
+			};
+		}
+		return null;
+	}
+
 	private precheck(
 		req: OperationRequest,
 		subjectId?: string,
@@ -234,7 +307,30 @@ export class InMemoryOperationStore {
 		if (subjectId && this.deniedSubjects.has(subjectId)) {
 			return { error: { code: "forbidden", message: "Subject is not allowed" }, http: 403 };
 		}
-		if (req.expectedRevision !== undefined && this.revisionLookup) {
+		let translationMissing = false;
+		const translationDecision = isArticleTranslationOperation(req.operation) ? this.decide(req) : undefined;
+		if (isArticleTranslationOperation(req.operation)) {
+			const locale = validateArticleTranslationRequest(this.capabilities, req);
+			if (!locale.ok) {
+				return {
+					error: { code: locale.code, message: locale.message },
+					http: locale.code === "unsupported" ? 422 : 400,
+				};
+			}
+			const sourceHead = this.sourceArticleHead(
+				req,
+				locale.sourceArticleRevision,
+				locale.articleId,
+				translationDecision,
+			);
+			if (sourceHead) return sourceHead;
+			const localeRevision = this.translationLocaleRevision(req, translationDecision);
+			if (localeRevision === "missing") translationMissing = true;
+			else if (localeRevision) return localeRevision;
+		}
+		const translationReceiptOwnsKey =
+			translationDecision?.kind === "replay" || translationDecision?.kind === "conflict";
+		if (req.expectedRevision !== undefined && this.revisionLookup && !translationReceiptOwnsKey) {
 			const current = this.revisionLookup(req.resource);
 			if (current !== undefined && current !== req.expectedRevision) {
 				return {
@@ -243,7 +339,7 @@ export class InMemoryOperationStore {
 				};
 			}
 		}
-		if (op.requiresApproval) {
+		if (op.requiresApproval || articleTranslationRequiresApproval(req.operation)) {
 			if (!req.approval) {
 				return { error: { code: "approval_required", message: "ApprovalBinding required" }, http: 403 };
 			}
@@ -270,6 +366,9 @@ export class InMemoryOperationStore {
 					http: 400,
 				};
 			}
+		}
+		if (translationMissing) {
+			return { error: { code: "not_found", message: "Article translation does not exist" }, http: 404 };
 		}
 		return null;
 	}

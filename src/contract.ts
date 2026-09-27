@@ -6,6 +6,10 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * Package 0.1.2 adds stable payload fingerprint + HMAC approval proof (additive).
  * Package 0.1.3 adds isRejected and PROJECT_MACHINE_TRUST_MODE.
  * Unreleased main adds approval freshness and consumed-proof replay. Wire stays 0.1.0.
+ * Unreleased article-translation draft/get/publish ids and locale metadata are additive.
+ * Translation payloads require opaque sourceArticleRevision. Source-head CAS is the site adapter's.
+ * Public verification stays fail-closed on DEFAULT_PUBLIC_VERIFY_HOSTS unless the caller
+ * passes PublicVerifySitePolicy for that site's canonical origin and base path.
  *
  * Handshake of Teams 1/2/4 is encoded here. Do not fork copies into
  * Kit / Post / Admin / each site. Canonical package home:
@@ -167,6 +171,9 @@ export const DISCOVERY_STATES = [
  *
  * Do NOT add messaging source capabilities (Telegram, etc.).
  * Three categories stay separate: source connector · project machine API · runner.
+ *
+ * Article translation ids are additive and outside M1. Absence still means unsupported.
+ * They do not change articles.create / articles.update / articles.publish.
  */
 export type ProjectOperationId =
 	| "capabilities.discover"
@@ -176,6 +183,9 @@ export type ProjectOperationId =
 	| "articles.update"
 	| "articles.publish"
 	| "articles.unpublish"
+	| "articles.translations.draft"
+	| "articles.translations.get"
+	| "articles.translations.publish"
 	| "pages.list"
 	| "pages.get"
 	| "pages.update"
@@ -210,8 +220,29 @@ export const M1_OPERATION_IDS = [
 
 export const NEXT_MILESTONE_OPERATION_IDS = ["forms.submit"] as const satisfies readonly ProjectOperationId[];
 
+/**
+ * Locale-aware article translation. Not M1. Not forms.submit.
+ * draft writes a non-public target locale, get reads it, publish is the only public transition.
+ */
+export const ARTICLE_TRANSLATION_OPERATION_IDS = [
+	"articles.translations.draft",
+	"articles.translations.get",
+	"articles.translations.publish",
+] as const satisfies readonly ProjectOperationId[];
+
+export type ArticleTranslationOperationId = (typeof ARTICLE_TRANSLATION_OPERATION_IDS)[number];
+
 export function isM1Operation(id: string): boolean {
 	return (M1_OPERATION_IDS as readonly string[]).includes(id);
+}
+
+export function isArticleTranslationOperation(id: string): id is ArticleTranslationOperationId {
+	return (ARTICLE_TRANSLATION_OPERATION_IDS as readonly string[]).includes(id);
+}
+
+/** Mutating translation ops always bind an approval. get stays a read. */
+export function articleTranslationRequiresApproval(operation: string): boolean {
+	return operation === "articles.translations.draft" || operation === "articles.translations.publish";
 }
 
 export type ProjectOperationDescriptor = {
@@ -219,6 +250,16 @@ export type ProjectOperationDescriptor = {
 	/** Capability: implemented in this project's API. Not policy. Not uptime. */
 	readonly implemented: boolean;
 	readonly requiresApproval?: boolean;
+};
+
+/**
+ * Additive discover metadata. `languages` is not reused: a language list does not
+ * advertise translation pairs. Absent or invalid metadata fail-closes translation ops.
+ * Source and target are canonical locale tags (`en`, `pt-br`), never `*`.
+ */
+export type ArticleTranslationCapability = {
+	readonly sourceLocales: readonly string[];
+	readonly targetLocales: readonly string[];
 };
 
 export type ProjectCapabilities = {
@@ -229,6 +270,8 @@ export type ProjectCapabilities = {
 	readonly availability: Availability;
 	readonly operations: readonly ProjectOperationDescriptor[];
 	readonly languages?: readonly string[];
+	/** Optional. Older consumers ignore it. It does not alter articles.* wire fields. */
+	readonly articleTranslations?: ArticleTranslationCapability;
 	readonly publicUrl?: string;
 	/** If true, discover/ops are fixtures or stubs. MOCK ≠ healthy production. */
 	readonly mock?: boolean;
@@ -243,6 +286,180 @@ export function classifyDiscoveryState(input: {
 	if (input.fetchFailed || !input.capabilities) return "OFFLINE";
 	if (input.capabilities.mock) return "MOCK";
 	return "LIVE";
+}
+
+const ARTICLE_LOCALE_PATTERN = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/;
+
+/** Canonical locale tag. Rejects empty, `*`, uppercase, and underscores so idempotency stays exact. */
+export function canonicalizeArticleLocale(value: unknown): string | null {
+	if (typeof value !== "string") return null;
+	const canonical = value.trim().toLowerCase().replaceAll("_", "-");
+	if (canonical.length > 32 || !ARTICLE_LOCALE_PATTERN.test(canonical)) return null;
+	return canonical;
+}
+
+export type ArticleTranslationCapabilityRead =
+	| { readonly ok: true; readonly sourceLocales: readonly string[]; readonly targetLocales: readonly string[] }
+	| { readonly ok: false; readonly reason: "missing" | "invalid" };
+
+function canonicalizeLocaleList(value: unknown): readonly string[] | null {
+	if (!Array.isArray(value) || value.length === 0) return null;
+	const out: string[] = [];
+	for (const item of value) {
+		const locale = canonicalizeArticleLocale(item);
+		if (!locale || out.includes(locale)) return null;
+		out.push(locale);
+	}
+	return out;
+}
+
+export function readArticleTranslationCapability(
+	caps: Pick<ProjectCapabilities, "articleTranslations"> | null | undefined,
+): ArticleTranslationCapabilityRead {
+	const meta = caps?.articleTranslations;
+	if (!meta) return { ok: false, reason: "missing" };
+	const sourceLocales = canonicalizeLocaleList(meta.sourceLocales);
+	const targetLocales = canonicalizeLocaleList(meta.targetLocales);
+	if (!sourceLocales || !targetLocales) return { ok: false, reason: "invalid" };
+	return { ok: true, sourceLocales, targetLocales };
+}
+
+/**
+ * Resource id is `articleId:targetLocale`. Article ids cannot contain `:`;
+ * the locale segment must already be canonical. Approval binds this id, not the parent article id.
+ */
+export function articleTranslationResourceId(articleId: string, targetLocale: string): string {
+	return `${articleId}:${targetLocale}`;
+}
+
+export function parseArticleTranslationResourceId(
+	id: string,
+): { readonly articleId: string; readonly targetLocale: string } | null {
+	const idx = id.lastIndexOf(":");
+	if (idx <= 0) return null;
+	const articleId = id.slice(0, idx);
+	const rawLocale = id.slice(idx + 1);
+	const targetLocale = canonicalizeArticleLocale(rawLocale);
+	if (!articleId || articleId.includes(":") || !targetLocale || rawLocale !== targetLocale) return null;
+	return { articleId, targetLocale };
+}
+
+export type ArticleTranslationLocaleCheck =
+	| {
+			readonly ok: true;
+			readonly sourceLocale: string;
+			readonly targetLocale: string;
+			readonly articleId: string;
+			/** Opaque revision of the source article that this translation names. */
+			readonly sourceArticleRevision: string;
+	  }
+	| { readonly ok: false; readonly code: ProjectErrorCode; readonly message: string };
+
+/**
+ * Source-head compare-and-swap is the site adapter's job.
+ * `revisionLookup({ type: "article-translation", id })` is only the target-locale head.
+ * `revisionLookup({ type: "article", id: articleId })` is the source head when the adapter
+ * installed that lookup. Draft and publish then reject a different `sourceArticleRevision`.
+ * When that lookup returns undefined, this package does not invent a head: the adapter must
+ * still refuse the commit because the contract cannot see the article row.
+ * Idempotency binds `sourceArticleRevision` through `operationFingerprint`, which includes
+ * the payload. Approval HMAC stays project, environment, resource, translation revision,
+ * and action. A different source revision is a different payload, so the same idempotency
+ * key conflicts instead of replaying the approved receipt.
+ */
+export const SOURCE_ARTICLE_REVISION_CAS = "site-adapter" as const;
+
+/** Canonical wire field. `sourceRevision` is an alias and must be the same opaque string. */
+export function readSourceArticleRevision(
+	payload: unknown,
+): { readonly ok: true; readonly sourceArticleRevision: string } | { readonly ok: false; readonly code: "invalid_input"; readonly message: string } {
+	if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+		return { ok: false, code: "invalid_input", message: "sourceArticleRevision is required" };
+	}
+	const rec = payload as Record<string, unknown>;
+	const primary = rec.sourceArticleRevision;
+	const alias = rec.sourceRevision;
+	if (rejectNumericRevision(primary) || rejectNumericRevision(alias)) {
+		return { ok: false, code: "invalid_input", message: "sourceArticleRevision must be an opaque string" };
+	}
+	if (primary !== undefined && alias !== undefined && primary !== alias) {
+		return {
+			ok: false,
+			code: "invalid_input",
+			message: "sourceRevision does not match sourceArticleRevision",
+		};
+	}
+	const chosen = primary !== undefined ? primary : alias;
+	if (!isOpaqueRevision(chosen)) {
+		return { ok: false, code: "invalid_input", message: "sourceArticleRevision is required" };
+	}
+	return { ok: true, sourceArticleRevision: chosen };
+}
+
+export function validateArticleTranslationRequest(
+	caps: Pick<ProjectCapabilities, "articleTranslations">,
+	req: Pick<OperationRequest, "operation" | "resource" | "payload">,
+): ArticleTranslationLocaleCheck {
+	if (!isArticleTranslationOperation(req.operation)) {
+		return { ok: false, code: "invalid_input", message: "Not an article translation operation" };
+	}
+	const advertised = readArticleTranslationCapability(caps);
+	if (!advertised.ok) {
+		return {
+			ok: false,
+			code: "unsupported",
+			message:
+				advertised.reason === "invalid"
+					? "Article translation locale metadata is invalid"
+					: "Article translation locales are not advertised",
+		};
+	}
+	if (!req.payload || typeof req.payload !== "object" || Array.isArray(req.payload)) {
+		return { ok: false, code: "invalid_input", message: "Article translation payload must be an object" };
+	}
+	const rec = req.payload as Record<string, unknown>;
+	const sourceLocale = canonicalizeArticleLocale(rec.sourceLocale);
+	const targetLocale = canonicalizeArticleLocale(rec.targetLocale);
+	if (!sourceLocale || rec.sourceLocale !== sourceLocale) {
+		return { ok: false, code: "invalid_input", message: "sourceLocale must be a canonical locale tag" };
+	}
+	if (!targetLocale || rec.targetLocale !== targetLocale) {
+		return { ok: false, code: "invalid_input", message: "targetLocale must be a canonical locale tag" };
+	}
+	if (sourceLocale === targetLocale) {
+		return { ok: false, code: "invalid_input", message: "sourceLocale and targetLocale must differ" };
+	}
+	if (!advertised.sourceLocales.includes(sourceLocale)) {
+		return { ok: false, code: "invalid_input", message: "sourceLocale is not an advertised source locale" };
+	}
+	if (!advertised.targetLocales.includes(targetLocale)) {
+		return { ok: false, code: "invalid_input", message: "targetLocale is not an advertised target locale" };
+	}
+	if (req.resource.type !== "article-translation") {
+		return { ok: false, code: "invalid_input", message: "resource.type must be article-translation" };
+	}
+	const parsed = parseArticleTranslationResourceId(req.resource.id);
+	if (!parsed || parsed.targetLocale !== targetLocale) {
+		return { ok: false, code: "invalid_input", message: "resource.id must be articleId:targetLocale" };
+	}
+	const sourceArticle = readSourceArticleRevision(rec);
+	if (!sourceArticle.ok) return sourceArticle;
+	if (req.operation === "articles.translations.draft") {
+		const title = rec.title;
+		const body = rec.body ?? rec.content;
+		const hasTitle = typeof title === "string" && title.length > 0;
+		const hasBody = typeof body === "string" && body.length > 0;
+		if (!hasTitle && !hasBody) {
+			return { ok: false, code: "invalid_input", message: "translation draft requires title or body" };
+		}
+	}
+	return {
+		ok: true,
+		sourceLocale,
+		targetLocale,
+		articleId: parsed.articleId,
+		sourceArticleRevision: sourceArticle.sourceArticleRevision,
+	};
 }
 
 // ---------------------------------------------------------------------------
@@ -431,10 +648,21 @@ export function scopeAllows(granted: readonly MachineScope[], needed: MachineSco
 export function requiredScopeForOperation(operation: string): MachineScope | null {
 	if (operation === "capabilities.discover") return "project:read";
 	if (operation.endsWith(".list") || operation.endsWith(".get")) return "project:read";
-	if (operation === "articles.publish" || operation === "articles.unpublish") return "publish";
+	if (
+		operation === "articles.publish" ||
+		operation === "articles.unpublish" ||
+		operation === "articles.translations.publish"
+	) {
+		return "publish";
+	}
 	if (operation === "reviews.moderate") return "moderate";
 	if (operation === "media.write") return "media:write";
-	if (operation === "articles.create" || operation === "articles.update" || operation === "pages.update") {
+	if (
+		operation === "articles.create" ||
+		operation === "articles.update" ||
+		operation === "pages.update" ||
+		operation === "articles.translations.draft"
+	) {
 		return "draft:write";
 	}
 	if (operation === "media.get") return "project:read";
@@ -727,6 +955,10 @@ export function approvalFreshness(
 	return { ok: true };
 }
 
+/**
+ * Fail-closed default for callers that do not pass a site policy.
+ * Local and brand hosts only. Project domains are not listed here.
+ */
 export const DEFAULT_PUBLIC_VERIFY_HOSTS = [
 	"127.0.0.1",
 	"localhost",
@@ -747,16 +979,221 @@ export const DEFAULT_PUBLIC_VERIFY_POLICY: PublicVerifyPolicy = {
 	maxBytes: 256_000,
 };
 
-export function resolvePublicVerifyUrl(publicUrl: string, publicBaseUrl?: string): string | null {
-	if (/^https?:\/\//i.test(publicUrl)) return publicUrl;
-	if (!publicBaseUrl) return null;
+/**
+ * Trusted fetch origin for one site. The contract does not embed project domains.
+ * `canonicalOrigin` is an absolute http(s) origin plus an optional deployment base path
+ * (`https://thecupof.com`, `http://192.168.1.111/tourlark`). `allowHosts` adds exact
+ * hostnames only; it is not unioned with DEFAULT_PUBLIC_VERIFY_HOSTS.
+ */
+export type PublicVerifySitePolicy = {
+	readonly canonicalOrigin: string;
+	readonly allowHosts?: readonly string[];
+};
+
+export type ParsedPublicVerifySite = {
+	readonly protocol: "http:" | "https:";
+	readonly hostname: string;
+	readonly port: string;
+	readonly basePath: string;
+	readonly hosts: readonly string[];
+};
+
+export type DisallowedPublicRedirect = "external" | "loopback";
+
+const DNS_HOST =
+	/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
+
+function bareHostname(url: URL): string {
+	let host = url.hostname.toLowerCase();
+	if (host.startsWith("[") && host.endsWith("]")) host = host.slice(1, -1);
+	return host.replace(/\.+$/, "");
+}
+
+function isIpv4(host: string): boolean {
+	const parts = host.split(".");
+	if (parts.length !== 4) return false;
+	for (const part of parts) {
+		if (!/^\d{1,3}$/.test(part)) return false;
+		if (Number(part) > 255) return false;
+	}
+	return true;
+}
+
+/** Loopback, link-local (including instance metadata), unspecified, and IPv4-mapped literals. */
+function isSpecialUseHost(host: string): boolean {
+	const name = host.toLowerCase().replace(/\.+$/, "");
+	if (name === "localhost" || name.endsWith(".localhost")) return true;
+	if (isIpv4(name)) {
+		const [a, b] = name.split(".").map(Number);
+		if (a === 0 || a === 127 || a === 255) return true;
+		if (a === 169 && b === 254) return true;
+		if (a !== undefined && a >= 224) return true;
+		return false;
+	}
+	if (!name.includes(":")) return false;
+	if (name === "::" || name === "::1" || name.startsWith("::ffff:")) return true;
+	if (name.startsWith("fe80:") || name.startsWith("fc") || name.startsWith("fd") || name.startsWith("ff")) return true;
+	return false;
+}
+
+function isAcceptableCanonicalHost(host: string): boolean {
+	if (!host || host.includes("*") || host.includes("/") || host.includes("@") || host.includes(" ")) return false;
+	if (isIpv4(host)) return true;
+	if (host.includes(":")) return /^[0-9a-f:]+$/.test(host);
+	return DNS_HOST.test(host);
+}
+
+function onceDecoded(value: string): string {
 	try {
-		return new URL(publicUrl, publicBaseUrl).toString();
+		return decodeURIComponent(value);
 	} catch {
-		return null;
+		return value;
 	}
 }
 
+function hasDotSegment(value: string): boolean {
+	const candidates = [value, onceDecoded(value)];
+	for (const candidate of candidates) {
+		if (candidate.includes("\\") || candidate.includes("\0")) return true;
+		if (/%2e%2e/i.test(candidate) || /%2f/i.test(candidate) || /%5c/i.test(candidate)) return true;
+		const segments = candidate.split(/[/?#\\]/);
+		if (segments.some((segment) => segment === "." || segment === "..")) return true;
+	}
+	return false;
+}
+
+function formatHttpUrl(url: URL): string {
+	const host = bareHostname(url);
+	const port = url.port ? `:${url.port}` : "";
+	const hostText = host.includes(":") ? `[${host}]` : host;
+	return `${url.protocol}//${hostText}${port}${url.pathname}${url.search}`;
+}
+
+function directoryBase(base: URL): URL {
+	const copy = new URL(base.href);
+	const path = copy.pathname.replace(/\/+$/, "");
+	copy.pathname = path === "" ? "/" : `${path}/`;
+	copy.search = "";
+	copy.hash = "";
+	return copy;
+}
+
+function parseExtraHost(token: string, protocol: string, port: string): string | null {
+	const raw = token.trim().toLowerCase();
+	if (!raw || raw.includes("*") || raw.includes("/") || raw.includes("@") || /\s/.test(raw) || raw.includes("\\")) {
+		return null;
+	}
+	if (raw.includes("://")) {
+		let url: URL;
+		try {
+			url = new URL(raw);
+		} catch {
+			return null;
+		}
+		if (url.username || url.password || url.search || url.hash) return null;
+		if (url.protocol !== protocol || url.port !== port) return null;
+		if (url.pathname.replace(/\/+$/, "") !== "") return null;
+		return bareHostname(url);
+	}
+	if (raw.includes(":")) return null;
+	const host = raw.replace(/\.+$/, "");
+	if (!host || host.startsWith(".") || host.includes("..")) return null;
+	return host;
+}
+
+/** Returns null when the caller policy is not a single trusted origin. Fail closed on null. */
+export function parsePublicVerifySitePolicy(site: PublicVerifySitePolicy): ParsedPublicVerifySite | null {
+	const raw = site.canonicalOrigin?.trim() ?? "";
+	if (!raw || /[\u0000-\u001F\u007F\\]/.test(raw) || raw.includes("#")) return null;
+	let url: URL;
+	try {
+		url = new URL(raw);
+	} catch {
+		return null;
+	}
+	if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+	if (url.username || url.password || url.search || url.hash) return null;
+	const hostname = bareHostname(url);
+	if (!isAcceptableCanonicalHost(hostname)) return null;
+	if (hasDotSegment(url.pathname)) return null;
+	const basePath = url.pathname.replace(/\/+$/, "");
+	const hosts = [hostname];
+	for (const token of site.allowHosts ?? []) {
+		const extra = parseExtraHost(token, url.protocol, url.port);
+		if (!extra || !DNS_HOST.test(extra)) return null;
+		if (isSpecialUseHost(extra) || isIpv4(extra)) return null;
+		if (extra === hostname || hosts.includes(extra)) continue;
+		hosts.push(extra);
+	}
+	const protocol: "http:" | "https:" = url.protocol === "https:" ? "https:" : "http:";
+	return { protocol, hostname, port: url.port, basePath, hosts };
+}
+
+function urlMatchesParsedSite(url: URL, site: ParsedPublicVerifySite): boolean {
+	if (url.protocol !== site.protocol || url.port !== site.port) return false;
+	if (url.username || url.password || url.hash) return false;
+	const host = bareHostname(url);
+	if (!site.hosts.includes(host)) return false;
+	if (isSpecialUseHost(host) && host !== site.hostname) return false;
+	if (hasDotSegment(url.pathname)) return false;
+	if (site.basePath === "") return url.pathname.startsWith("/");
+	return url.pathname === site.basePath || url.pathname.startsWith(`${site.basePath}/`);
+}
+
+function sameSiteRoot(a: ParsedPublicVerifySite, b: ParsedPublicVerifySite): boolean {
+	return a.protocol === b.protocol && a.hostname === b.hostname && a.port === b.port && a.basePath === b.basePath;
+}
+
+/**
+ * Joins `publicUrl` onto `publicBaseUrl`'s directory. A root-absolute article path keeps a
+ * deployment base path: `/articles/x` on `https://host/tourlark` is `https://host/tourlark/articles/x`.
+ * An origin-only base stays at the host root. Absolute http(s) URLs are returned for the allowlist
+ * to accept or reject; other schemes and protocol-relative URLs are rejected.
+ */
+export function resolvePublicVerifyUrl(publicUrl: string, publicBaseUrl?: string): string | null {
+	const trimmed = publicUrl.trim();
+	if (!trimmed || /[\u0000-\u001F\u007F\\]/.test(trimmed) || trimmed.includes("#")) return null;
+	if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+		let abs: URL;
+		try {
+			abs = new URL(trimmed);
+		} catch {
+			return null;
+		}
+		if (abs.protocol !== "http:" && abs.protocol !== "https:") return null;
+		if (abs.username || abs.password) return abs.toString();
+		if (hasDotSegment(abs.pathname)) return null;
+		return formatHttpUrl(abs);
+	}
+	if (trimmed.startsWith("//") || !publicBaseUrl) return null;
+	let base: URL;
+	try {
+		base = new URL(publicBaseUrl);
+	} catch {
+		return null;
+	}
+	if (base.protocol !== "http:" && base.protocol !== "https:") return null;
+	if (/[\u0000-\u001F\u007F\\]/.test(publicBaseUrl)) return null;
+	const relative = trimmed.replace(/^\/+/, "");
+	if (!relative || relative.startsWith("/") || hasDotSegment(relative) || hasDotSegment(trimmed)) return null;
+	const dir = directoryBase(base);
+	let resolved: URL;
+	try {
+		resolved = new URL(relative, dir);
+	} catch {
+		return null;
+	}
+	if (base.username || base.password || resolved.username || resolved.password) return resolved.toString();
+	if (resolved.protocol !== dir.protocol || resolved.port !== dir.port) return null;
+	if (bareHostname(resolved) !== bareHostname(dir)) return null;
+	if (!resolved.pathname.startsWith(dir.pathname) || hasDotSegment(resolved.pathname)) return null;
+	return formatHttpUrl(resolved);
+}
+
+/**
+ * Legacy host check. Suffix match is unchanged for existing callers.
+ * New site verification uses parsePublicVerifySitePolicy, which is exact-host.
+ */
 export function isAllowedPublicVerifyUrl(
 	raw: string,
 	allowHosts: readonly string[] = DEFAULT_PUBLIC_VERIFY_HOSTS,
@@ -769,8 +1206,41 @@ export function isAllowedPublicVerifyUrl(
 	}
 	if (url.protocol !== "http:" && url.protocol !== "https:") return false;
 	if (url.username || url.password) return false;
-	const host = url.hostname.toLowerCase();
-	return allowHosts.some((allowed) => host === allowed.toLowerCase() || host.endsWith(`.${allowed.toLowerCase()}`));
+	const host = bareHostname(url);
+	return allowHosts.some((allowed) => {
+		const name = allowed.toLowerCase();
+		return host === name || host.endsWith(`.${name}`);
+	});
+}
+
+/**
+ * Classifies a redirect Location. `loopback` includes link-local and IPv4-mapped literals.
+ * A same-policy target returns null; callers still must not follow it.
+ */
+export function classifyDisallowedPublicRedirect(
+	location: string,
+	requestUrl: string,
+	trust?: { readonly site?: PublicVerifySitePolicy; readonly allowHosts?: readonly string[] },
+): DisallowedPublicRedirect | null {
+	let target: URL;
+	try {
+		target = new URL(location, requestUrl);
+	} catch {
+		return "external";
+	}
+	if (target.protocol !== "http:" && target.protocol !== "https:") return "external";
+	const host = bareHostname(target);
+	if (isSpecialUseHost(host)) return "loopback";
+	if (target.username || target.password) return "external";
+	if (trust?.site) {
+		const parsed = parsePublicVerifySitePolicy(trust.site);
+		if (!parsed || !urlMatchesParsedSite(target, parsed)) return "external";
+		return null;
+	}
+	if (!isAllowedPublicVerifyUrl(target.toString(), trust?.allowHosts ?? DEFAULT_PUBLIC_VERIFY_HOSTS)) {
+		return "external";
+	}
+	return null;
 }
 
 export async function fetchAnonymousPublicArticle(
@@ -778,10 +1248,21 @@ export async function fetchAnonymousPublicArticle(
 	opts?: {
 		fetch?: typeof fetch;
 		policy?: Partial<PublicVerifyPolicy>;
+		site?: PublicVerifySitePolicy;
 	},
 ): Promise<{ ok: boolean; status?: number; json?: Record<string, unknown>; reason?: string }> {
 	const policy: PublicVerifyPolicy = { ...DEFAULT_PUBLIC_VERIFY_POLICY, ...opts?.policy };
-	if (!isAllowedPublicVerifyUrl(url, policy.allowHosts)) {
+	if (opts?.site) {
+		const parsed = parsePublicVerifySitePolicy(opts.site);
+		if (!parsed) return { ok: false, reason: "site_policy_invalid" };
+		let target: URL;
+		try {
+			target = new URL(url);
+		} catch {
+			return { ok: false, reason: "host_not_allowlisted" };
+		}
+		if (!urlMatchesParsedSite(target, parsed)) return { ok: false, reason: "host_not_allowlisted" };
+	} else if (!isAllowedPublicVerifyUrl(url, policy.allowHosts)) {
 		return { ok: false, reason: "host_not_allowlisted" };
 	}
 	const fetchImpl = opts?.fetch ?? fetch;
@@ -794,6 +1275,10 @@ export async function fetchAnonymousPublicArticle(
 			headers: { accept: "application/json" },
 			signal: controller.signal,
 		});
+		if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
+			await res.body?.cancel().catch(() => undefined);
+			return { ok: false, status: res.status, reason: "redirect_denied" };
+		}
 		const buf = await res.arrayBuffer();
 		if (buf.byteLength > policy.maxBytes) return { ok: false, status: res.status, reason: "response_too_large" };
 		if (!res.ok) return { ok: false, status: res.status, reason: "http_not_ok" };
@@ -813,6 +1298,279 @@ export async function fetchAnonymousPublicArticle(
 	} finally {
 		clearTimeout(timer);
 	}
+}
+
+/**
+ * Keys that must never appear on an anonymous public article body.
+ * Matched case-insensitively at the top level only, so article copy can contain the words.
+ */
+export const PUBLIC_TRANSLATION_FORBIDDEN_KEYS = [
+	"authorization",
+	"cookie",
+	"password",
+	"secret",
+	"token",
+	"proof",
+	"credential",
+	"apikey",
+	"api_key",
+	"approval",
+] as const;
+
+export type PublicTranslationFailureReason =
+	| "not_an_object"
+	| "credential_in_public_body"
+	| "not_published"
+	| "public_locale_missing"
+	| "public_source_locale_leak"
+	| "public_locale_mismatch"
+	| "public_resource_mismatch"
+	| "public_revision_mismatch"
+	| "public_source_revision_missing"
+	| "public_source_revision_mismatch"
+	| "public_canonical_missing"
+	| "public_canonical_mismatch";
+
+export type PublicTranslationAssessment =
+	| {
+			readonly ok: true;
+			readonly locale: string;
+			readonly revision: string;
+			readonly articleId: string;
+			readonly sourceArticleRevision: string;
+	  }
+	| { readonly ok: false; readonly reason: PublicTranslationFailureReason };
+
+/**
+ * Anonymous public JSON proves a target locale only when it is published, locale-matched,
+ * and free of credential fields. A source-locale document is not proof of the translation.
+ * The assessment never echoes the body.
+ */
+export function assessPublicArticleTranslation(input: {
+	readonly json: unknown;
+	readonly articleId: string;
+	readonly targetLocale: string;
+	readonly sourceLocale?: string;
+	readonly revision: string;
+	/** When set, the public body must name this exact source article revision. */
+	readonly sourceArticleRevision?: string;
+	/**
+	 * When set, `json.canonical` must be the translation URL on this origin and base path.
+	 * Omit it for callers that still use the default host list.
+	 */
+	readonly canonicalOrigin?: string;
+}): PublicTranslationAssessment {
+	if (!input.json || typeof input.json !== "object" || Array.isArray(input.json)) {
+		return { ok: false, reason: "not_an_object" };
+	}
+	const rec = input.json as Record<string, unknown>;
+	for (const key of Object.keys(rec)) {
+		if ((PUBLIC_TRANSLATION_FORBIDDEN_KEYS as readonly string[]).includes(key.toLowerCase())) {
+			return { ok: false, reason: "credential_in_public_body" };
+		}
+	}
+	if (rec.status !== "published") return { ok: false, reason: "not_published" };
+	const locale = canonicalizeArticleLocale(rec.locale ?? rec.lang);
+	if (!locale) return { ok: false, reason: "public_locale_missing" };
+	const target = canonicalizeArticleLocale(input.targetLocale);
+	const source = input.sourceLocale === undefined ? null : canonicalizeArticleLocale(input.sourceLocale);
+	if (source && locale === source && source !== target) {
+		return { ok: false, reason: "public_source_locale_leak" };
+	}
+	if (!target || locale !== target) return { ok: false, reason: "public_locale_mismatch" };
+	const id = typeof rec.id === "string" ? rec.id : typeof rec.articleId === "string" ? rec.articleId : "";
+	if (id !== input.articleId) return { ok: false, reason: "public_resource_mismatch" };
+	if (typeof rec.revision !== "string" || rec.revision !== input.revision) {
+		return { ok: false, reason: "public_revision_mismatch" };
+	}
+	const publishedSource = readSourceArticleRevision(rec);
+	if (!publishedSource.ok) return { ok: false, reason: "public_source_revision_missing" };
+	if (input.sourceArticleRevision !== undefined && publishedSource.sourceArticleRevision !== input.sourceArticleRevision) {
+		return { ok: false, reason: "public_source_revision_mismatch" };
+	}
+	if (input.canonicalOrigin !== undefined) {
+		const expected = expectedPublicTranslationCanonical({
+			canonicalOrigin: input.canonicalOrigin,
+			articleId: input.articleId,
+			targetLocale: target,
+		});
+		const actual = rec.canonical;
+		if (typeof actual !== "string" || actual.trim() === "") {
+			return { ok: false, reason: "public_canonical_missing" };
+		}
+		if (!expected || !samePublicCanonical(actual, expected, target)) {
+			return { ok: false, reason: "public_canonical_mismatch" };
+		}
+	}
+	return {
+		ok: true,
+		locale,
+		revision: rec.revision,
+		articleId: id,
+		sourceArticleRevision: publishedSource.sourceArticleRevision,
+	};
+}
+
+/** Public projection of a published translation. Drafts return null so the draft body is not emitted. */
+export function projectPublicArticleTranslation(input: {
+	readonly status: string;
+	readonly publicUrl?: string;
+	readonly articleId: string;
+	readonly targetLocale: string;
+	readonly revision: string;
+	readonly sourceArticleRevision: string;
+	readonly title: string;
+	readonly body: string;
+}): Record<string, unknown> | null {
+	if (input.status !== "published" || !input.publicUrl) return null;
+	const target = canonicalizeArticleLocale(input.targetLocale);
+	if (!target || target !== input.targetLocale) return null;
+	if (!isOpaqueRevision(input.sourceArticleRevision) || rejectNumericRevision(input.sourceArticleRevision)) return null;
+	return {
+		id: input.articleId,
+		locale: target,
+		revision: input.revision,
+		sourceArticleRevision: input.sourceArticleRevision,
+		sourceRevision: input.sourceArticleRevision,
+		title: input.title,
+		content: input.body,
+		status: "published",
+		url: input.publicUrl,
+	};
+}
+
+export function publicArticleTranslationPath(articleId: string, targetLocale: string): string {
+	return `/articles/${encodeURIComponent(articleId)}?lang=${encodeURIComponent(targetLocale)}`;
+}
+
+/** Canonical URL a site policy requires on the public translation JSON. */
+export function expectedPublicTranslationCanonical(input: {
+	readonly canonicalOrigin: string;
+	readonly articleId: string;
+	readonly targetLocale: string;
+}): string | null {
+	if (!input.articleId || /[\u0000-\u001F\u007F\\/]/.test(input.articleId) || input.articleId.includes("..")) {
+		return null;
+	}
+	if (canonicalizeArticleLocale(input.targetLocale) !== input.targetLocale) return null;
+	if (!parsePublicVerifySitePolicy({ canonicalOrigin: input.canonicalOrigin })) return null;
+	return resolvePublicVerifyUrl(
+		publicArticleTranslationPath(input.articleId, input.targetLocale),
+		input.canonicalOrigin,
+	);
+}
+
+function samePublicCanonical(actual: string, expected: string, targetLocale: string): boolean {
+	let left: URL;
+	let right: URL;
+	try {
+		left = new URL(actual);
+		right = new URL(expected);
+	} catch {
+		return false;
+	}
+	if (left.username || left.password || left.hash) return false;
+	if (left.protocol !== right.protocol || left.port !== right.port) return false;
+	if (bareHostname(left) !== bareHostname(right) || left.pathname !== right.pathname) return false;
+	const keys = [...left.searchParams.keys()];
+	return keys.length === 1 && keys[0] === "lang" && left.searchParams.get("lang") === targetLocale;
+}
+
+export function resolvePublicTranslationVerifyUrl(input: {
+	readonly publicBaseUrl?: string;
+	readonly articleId: string;
+	readonly targetLocale: string;
+	readonly allowHosts?: readonly string[];
+	readonly site?: PublicVerifySitePolicy;
+}): { readonly ok: true; readonly url: string } | { readonly ok: false; readonly reason: "locale_invalid" | "unresolvable" | "host_not_allowlisted" | "site_policy_invalid" } {
+	if (canonicalizeArticleLocale(input.targetLocale) !== input.targetLocale) {
+		return { ok: false, reason: "locale_invalid" };
+	}
+	const parsedSite = input.site ? parsePublicVerifySitePolicy(input.site) : null;
+	if (input.site && !parsedSite) return { ok: false, reason: "site_policy_invalid" };
+	if (parsedSite && input.publicBaseUrl) {
+		const parsedBase = parsePublicVerifySitePolicy({ canonicalOrigin: input.publicBaseUrl });
+		if (!parsedBase || !sameSiteRoot(parsedBase, parsedSite)) return { ok: false, reason: "site_policy_invalid" };
+	}
+	const base = input.publicBaseUrl ?? input.site?.canonicalOrigin;
+	const url = base
+		? resolvePublicVerifyUrl(publicArticleTranslationPath(input.articleId, input.targetLocale), base)
+		: null;
+	if (!url) return { ok: false, reason: "unresolvable" };
+	if (parsedSite) {
+		let target: URL;
+		try {
+			target = new URL(url);
+		} catch {
+			return { ok: false, reason: "host_not_allowlisted" };
+		}
+		if (!urlMatchesParsedSite(target, parsedSite)) return { ok: false, reason: "host_not_allowlisted" };
+	} else if (!isAllowedPublicVerifyUrl(url, input.allowHosts ?? DEFAULT_PUBLIC_VERIFY_HOSTS)) {
+		return { ok: false, reason: "host_not_allowlisted" };
+	}
+	return { ok: true, url };
+}
+
+/**
+ * Anonymous GET only. There is no credential argument: public verification must not send
+ * Authorization, cookies, or approval proofs. Draft JSON and source-locale JSON are not success.
+ */
+export async function verifyPublicArticleTranslation(input: {
+	readonly publicBaseUrl?: string;
+	readonly articleId: string;
+	readonly targetLocale: string;
+	readonly sourceLocale?: string;
+	readonly revision: string;
+	readonly sourceArticleRevision?: string;
+	readonly fetch?: typeof fetch;
+	readonly policy?: Partial<PublicVerifyPolicy>;
+	/** Per-site origin and exact hosts. Replaces the default allowlist for this call. */
+	readonly site?: PublicVerifySitePolicy;
+}): Promise<
+	| {
+			readonly ok: true;
+			readonly url: string;
+			readonly locale: string;
+			readonly revision: string;
+			readonly articleId: string;
+			readonly sourceArticleRevision: string;
+	  }
+	| { readonly ok: false; readonly url?: string; readonly reason: string }
+> {
+	const resolved = resolvePublicTranslationVerifyUrl({
+		publicBaseUrl: input.publicBaseUrl,
+		articleId: input.articleId,
+		targetLocale: input.targetLocale,
+		allowHosts: input.policy?.allowHosts,
+		site: input.site,
+	});
+	if (!resolved.ok) return resolved;
+	const fetched = await fetchAnonymousPublicArticle(resolved.url, {
+		fetch: input.fetch,
+		policy: input.policy,
+		site: input.site,
+	});
+	if (!fetched.ok || !fetched.json) {
+		return { ok: false, url: resolved.url, reason: fetched.reason ?? "public_get_failed" };
+	}
+	const assessed = assessPublicArticleTranslation({
+		json: fetched.json,
+		articleId: input.articleId,
+		targetLocale: input.targetLocale,
+		sourceLocale: input.sourceLocale,
+		revision: input.revision,
+		sourceArticleRevision: input.sourceArticleRevision,
+		canonicalOrigin: input.site?.canonicalOrigin,
+	});
+	if (!assessed.ok) return { ok: false, url: resolved.url, reason: assessed.reason };
+	return {
+		ok: true,
+		url: resolved.url,
+		locale: assessed.locale,
+		revision: assessed.revision,
+		articleId: assessed.articleId,
+		sourceArticleRevision: assessed.sourceArticleRevision,
+	};
 }
 
 export function approvalMatchesRequest(req: OperationRequest): boolean {

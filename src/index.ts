@@ -10,4 +10,4 @@ export {
 	fixtureApproval,
 	runEditorialWriteSequence,
 } from "./mock";
-export type { MockArticle, MockProjectMachine } from "./mock";
+export type { MockArticle, MockArticleTranslation, MockProjectMachine } from "./mock";

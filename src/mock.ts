@@ -7,6 +7,11 @@ import {
 	type Revision,
 	FIXTURE_APPROVAL_PROOF_SECRET,
 	PROJECT_MACHINE_CONTRACT_VERSION,
+	articleTranslationResourceId,
+	isArticleTranslationOperation,
+	parseArticleTranslationResourceId,
+	publicArticleTranslationPath,
+	readSourceArticleRevision,
 	resourceKey,
 	signApprovalBinding,
 } from "./contract";
@@ -21,11 +26,27 @@ export type MockArticle = {
 	publicUrl?: string;
 };
 
+/** Target-locale copy. `draft` never carries publicUrl; only publish sets it. */
+export type MockArticleTranslation = {
+	articleId: string;
+	sourceLocale: string;
+	targetLocale: string;
+	/** Opaque source article revision this translation was written from. */
+	sourceArticleRevision: string;
+	title: string;
+	body: string;
+	status: "draft" | "published";
+	revision: Revision;
+	publicUrl?: string;
+};
+
 export type MockProjectMachine = ProjectMachineTransport & {
 	readonly capabilities: ProjectCapabilities;
 	readonly store: InMemoryOperationStore;
 	readonly articles: Map<string, MockArticle>;
+	readonly translations: Map<string, MockArticleTranslation>;
 	seedArticle(article: MockArticle): void;
+	seedTranslation(translation: MockArticleTranslation): void;
 	runAccepted(operationId: string): OperationReceipt;
 };
 
@@ -60,6 +81,10 @@ export function websWriteCapabilities(overrides: Partial<ProjectCapabilities> = 
 		availability: "up",
 		mock: false,
 		languages: ["en"],
+		articleTranslations: {
+			sourceLocales: ["en"],
+			targetLocales: ["ru", "pt", "es"],
+		},
 		publicUrl: "http://webs-cool.localhost/webs_cool",
 		operations: [
 			{ id: "capabilities.discover", implemented: true },
@@ -69,6 +94,9 @@ export function websWriteCapabilities(overrides: Partial<ProjectCapabilities> = 
 			{ id: "articles.update", implemented: true, requiresApproval: true },
 			{ id: "articles.publish", implemented: true, requiresApproval: true },
 			{ id: "articles.unpublish", implemented: true, requiresApproval: true },
+			{ id: "articles.translations.draft", implemented: true, requiresApproval: true },
+			{ id: "articles.translations.get", implemented: true },
+			{ id: "articles.translations.publish", implemented: true, requiresApproval: true },
 			{ id: "media.get", implemented: true },
 			{ id: "media.write", implemented: true },
 		],
@@ -103,15 +131,23 @@ export function createMockProjectMachine(capabilities: ProjectCapabilities = web
 	// Mock is an explicit test adapter: it trusts the public fixture secret regardless of env.
 	store.setApprovalProofSecrets([FIXTURE_APPROVAL_PROOF_SECRET]);
 	const articles = new Map<string, MockArticle>();
-	store.setRevisionLookup((resource) => articles.get(resource.id)?.revision);
+	const translations = new Map<string, MockArticleTranslation>();
+	store.setRevisionLookup((resource) => {
+		if (resource.type === "article-translation") return translations.get(resource.id)?.revision;
+		return articles.get(resource.id)?.revision;
+	});
 	store.grantScopes(["project:read", "draft:write", "publish", "moderate", "media:write"]);
 
 	const machine: MockProjectMachine = {
 		capabilities,
 		store,
 		articles,
+		translations,
 		seedArticle(article) {
 			articles.set(article.id, article);
+		},
+		seedTranslation(translation) {
+			translations.set(articleTranslationResourceId(translation.articleId, translation.targetLocale), translation);
 		},
 		async discover() {
 			return capabilities;
@@ -127,15 +163,70 @@ export function createMockProjectMachine(capabilities: ProjectCapabilities = web
 		runAccepted(operationId: string) {
 			const request = store.requestOf(operationId);
 			if (!request) throw new Error(`unknown ${operationId}`);
-			store.complete(operationId, "processing");
-			const result = applyMutation(articles, request);
+			if (isArticleTranslationOperation(request.operation)) {
+				if (!store.tryClaim(operationId)) {
+					const existing = store.get(operationId);
+					if (!existing) throw new Error(`unknown ${operationId}`);
+					return existing;
+				}
+			} else {
+				store.complete(operationId, "processing");
+			}
+			const result = applyMutation(articles, translations, request);
+			if (isArticleTranslationOperation(request.operation) && isTranslationApplyFailure(result)) {
+				return store.complete(operationId, "failed", {
+					error: {
+						code: result.code,
+						message: translationFailureMessage(result.code),
+					},
+				});
+			}
 			return store.complete(operationId, "succeeded", { result });
 		},
 	};
 	return machine;
 }
 
-function applyMutation(articles: Map<string, MockArticle>, req: OperationRequest): unknown {
+function isTranslationApplyFailure(
+	result: unknown,
+): result is { ok: false; code: "not_found" | "invalid_input" | "conflict_revision" } {
+	if (!result || typeof result !== "object" || !("ok" in result) || (result as { ok: unknown }).ok !== false) {
+		return false;
+	}
+	const code = "code" in result ? (result as { code?: unknown }).code : undefined;
+	return code === "not_found" || code === "invalid_input" || code === "conflict_revision";
+}
+
+function translationFailureMessage(code: "not_found" | "invalid_input" | "conflict_revision"): string {
+	if (code === "not_found") return "Article translation was not found";
+	if (code === "conflict_revision") return "Resource revision changed; re-read";
+	return "Article translation was not applied";
+}
+
+function translationRevisionGuard(
+	req: OperationRequest,
+	existing: MockArticleTranslation | undefined,
+): { ok: false; code: "not_found" | "conflict_revision" } | null {
+	if (req.operation !== "articles.translations.draft" && req.operation !== "articles.translations.publish") {
+		return null;
+	}
+	if (existing) {
+		if (req.expectedRevision !== existing.revision || req.revision !== existing.revision) {
+			return { ok: false, code: "conflict_revision" };
+		}
+		return null;
+	}
+	if (req.operation === "articles.translations.publish") return { ok: false, code: "not_found" };
+	if (req.expectedRevision !== undefined) return { ok: false, code: "conflict_revision" };
+	return null;
+}
+
+function applyMutation(
+	articles: Map<string, MockArticle>,
+	translations: Map<string, MockArticleTranslation>,
+	req: OperationRequest,
+): unknown {
+	if (isArticleTranslationOperation(req.operation)) return applyTranslation(articles, translations, req);
 	const payload = (req.payload ?? {}) as Record<string, unknown>;
 	if (req.operation === "articles.create") {
 		const id = req.resource.id;
@@ -172,6 +263,67 @@ function applyMutation(articles: Map<string, MockArticle>, req: OperationRequest
 		return published;
 	}
 	return { resource: resourceKey(req.resource) };
+}
+
+function applyTranslation(
+	articles: Map<string, MockArticle>,
+	translations: Map<string, MockArticleTranslation>,
+	req: OperationRequest,
+): MockArticleTranslation | { ok: false; code: "not_found" | "invalid_input" | "conflict_revision" } {
+	const parsed = parseArticleTranslationResourceId(req.resource.id);
+	if (!parsed) return { ok: false, code: "invalid_input" };
+	const payload = (req.payload ?? {}) as Record<string, unknown>;
+	const existing = translations.get(req.resource.id);
+	const parent = articles.get(parsed.articleId);
+	if (!parent) return { ok: false, code: "not_found" };
+	const guard = translationRevisionGuard(req, existing);
+	if (guard) return guard;
+	const sourceArticle = readSourceArticleRevision(payload);
+	if (!sourceArticle.ok) return { ok: false, code: "invalid_input" };
+	if (req.operation === "articles.translations.get") {
+		if (!existing) return { ok: false, code: "not_found" };
+		if (existing.sourceArticleRevision !== sourceArticle.sourceArticleRevision) {
+			return { ok: false, code: "conflict_revision" };
+		}
+		return existing;
+	}
+	if (req.operation === "articles.translations.draft") {
+		const title = payload.title !== undefined ? String(payload.title) : existing?.title ?? "";
+		const body =
+			payload.body !== undefined
+				? String(payload.body)
+				: payload.content !== undefined
+					? String(payload.content)
+					: existing?.body ?? "";
+		const drafted: MockArticleTranslation = {
+			articleId: parsed.articleId,
+			sourceLocale: String(payload.sourceLocale),
+			targetLocale: parsed.targetLocale,
+			sourceArticleRevision: sourceArticle.sourceArticleRevision,
+			title,
+			body,
+			status: "draft",
+			revision: existing ? nextRevision(existing.revision) : "rev-1",
+		};
+		translations.set(req.resource.id, drafted);
+		return drafted;
+	}
+	if (req.operation === "articles.translations.publish") {
+		if (!existing) return { ok: false, code: "not_found" };
+		if (existing.sourceArticleRevision !== sourceArticle.sourceArticleRevision) {
+			return { ok: false, code: "conflict_revision" };
+		}
+		const published: MockArticleTranslation = {
+			...existing,
+			sourceArticleRevision: existing.sourceArticleRevision,
+			status: "published",
+			revision: nextRevision(existing.revision),
+			publicUrl: publicArticleTranslationPath(parsed.articleId, parsed.targetLocale),
+		};
+		translations.set(req.resource.id, published);
+		return published;
+	}
+	return { ok: false, code: "invalid_input" };
 }
 
 export async function runEditorialWriteSequence(

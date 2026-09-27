@@ -6,6 +6,36 @@ Wire/schema stays ratified **`0.1.0`** (`PROJECT_MACHINE_CONTRACT_VERSION`). Pac
 
 Approval freshness and consumed-proof replay are local development changes after the already published v0.1.3 tag. They are not part of that release. A future release requires a new version; never move v0.1.3.
 
+### Public verification migration
+
+`DEFAULT_PUBLIC_VERIFY_HOSTS` stays the fail-closed list: `127.0.0.1`, `localhost`, `192.168.1.111`, `webs.cool`, `croco.team`. Do not add project domains to that list.
+
+`resolvePublicVerifyUrl` joins a root-absolute path under the base URL's directory. `/articles/id?lang=ru` on `http://192.168.1.111/tourlark` is `http://192.168.1.111/tourlark/articles/id?lang=ru`. An origin with no path is unchanged.
+
+Callers on any other host pass that site's canonical origin. `site` replaces the default allowlist for the call:
+
+```ts
+await verifyPublicArticleTranslation({
+  site: {
+    canonicalOrigin, // "https://thecupof.com" or "http://192.168.1.111/tourlark"
+    allowHosts: ["www.example.com"], // optional exact hosts; no wildcards or loopback extras
+  },
+  articleId,
+  targetLocale,
+  sourceLocale,
+  revision,
+  sourceArticleRevision,
+  fetch,
+});
+```
+
+- `publicBaseUrl`, when also set, must be the same origin, port, and base path. A mismatch is `site_policy_invalid` and does not fetch.
+- `resolvePublicTranslationVerifyUrl` needs the same `site`. A projection fetcher that rebuilds the URL without it will disagree once the base path is preserved.
+- With `site`, public JSON `canonical` must equal `expectedPublicTranslationCanonical({ canonicalOrigin, articleId, targetLocale })`, and `locale` must be the target locale (`public_canonical_missing`, `public_canonical_mismatch`, `public_locale_mismatch`).
+- Redirects are not followed (`redirect_denied`). `classifyDisallowedPublicRedirect` reports `external` or `loopback` (loopback includes link-local and IPv4-mapped literals).
+- `policy.allowHosts` still replaces the default list when `site` is omitted. Prefer `site`. Legacy `isAllowedPublicVerifyUrl` still suffix-matches; `site.allowHosts` is exact.
+- Wire stays `0.1.0`. Package version stays `0.1.3` until a release tag. Pin the new commit SHA. This change is not pushed.
+
 ## Pinning
 
 | Where | Pin | Why |
