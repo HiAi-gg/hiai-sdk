@@ -19,11 +19,13 @@ import {
 	DRAFT_CONTRACT_VERSION,
 	UNRATIFIED_RELEASE_VERSION,
 	adminBffCapabilitiesPath,
+	assessPublicArticleTranslation,
 	canonicalPayload,
 	classifyDiscoveryState,
 	classifyOperationError,
 	createMockProjectMachine,
 	errorCodeFor,
+	expectedPublicTranslationCanonical,
 	FIXTURE_APPROVAL_PROOF_SECRET,
 	fixtureApproval,
 	isAllowedPublicVerifyUrl,
@@ -31,19 +33,24 @@ import {
 	isDraftContractVersion,
 	isForbiddenApprovalBoolean,
 	isM1Operation,
+	normalizeArticleHtmlPath,
 	isOpaqueRevision,
 	isOperationStatus,
 	isTerminalReceipt,
 	operationFingerprint,
+	resolvePublicTranslationVerifyUrl,
 	resolvePublicVerifyUrl,
+	parsePublicVerifySitePolicy,
 	parseServiceCredentialAuthorization,
 	pollUntilTerminal,
+	publicArticleTranslationPath,
 	rejectNumericRevision,
 	requiredScopeForOperation,
 	runEditorialWriteSequence,
 	schemaVersion,
 	signApprovalBinding,
 	validateApprovalBinding,
+	verifyPublicArticleTranslation,
 	websWriteCapabilities,
 	type OperationRequest,
 	type ProjectCapabilities,
@@ -533,5 +540,365 @@ describe("project machine contract 0.1.0", () => {
 		const draft = store.accept(updateArticle({ idempotencyKey: "scope-union-draft" }));
 		if (isRejected(draft)) throw new Error(draft.error.message);
 		expect(draft.status).toBe("accepted");
+	});
+});
+
+const HTML_ORIGIN = "https://thecupof.com";
+const HTML_BASE = "http://192.168.1.111/tourlark";
+const HTML_ID = "gyokuro";
+const HTML_TARGET = "ru";
+const HTML_SOURCE = "en";
+
+function htmlProof(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+	return {
+		id: HTML_ID,
+		locale: HTML_TARGET,
+		revision: "rev-2",
+		status: "published",
+		sourceArticleRevision: "rev-9",
+		sourceRevision: "rev-9",
+		title: "Gyokuro",
+		content: "Public",
+		canonical: `${HTML_ORIGIN}/articles/${HTML_ID}?lang=${HTML_TARGET}`,
+		...overrides,
+	};
+}
+
+function htmlFetch(body: unknown, status = 200, seen?: string[]): typeof fetch {
+	return (async (input: RequestInfo | URL) => {
+		const url = String(input);
+		seen?.push(url);
+		if (seen && seen.length > 1) throw new Error(`followed redirect to ${url}`);
+		return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+	}) as unknown as typeof fetch;
+}
+
+describe("trusted article HTML canonical prefix", () => {
+	test("omitted articleHtmlPath keeps the /articles canonical and the JSON proof URL", async () => {
+		expect(normalizeArticleHtmlPath(undefined)).toBe("/articles");
+		expect(parsePublicVerifySitePolicy({ canonicalOrigin: HTML_ORIGIN })?.articleHtmlPath).toBe("/articles");
+		expect(publicArticleTranslationPath(HTML_ID, HTML_TARGET)).toBe(`/articles/${HTML_ID}?lang=${HTML_TARGET}`);
+		const legacy = `${HTML_ORIGIN}/articles/${HTML_ID}?lang=${HTML_TARGET}`;
+		expect(
+			expectedPublicTranslationCanonical({
+				canonicalOrigin: HTML_ORIGIN,
+				articleId: HTML_ID,
+				targetLocale: HTML_TARGET,
+			}),
+		).toBe(legacy);
+		expect(
+			expectedPublicTranslationCanonical({
+				canonicalOrigin: HTML_ORIGIN,
+				articleId: HTML_ID,
+				targetLocale: HTML_TARGET,
+				articleHtmlPath: "/articles",
+			}),
+		).toBe(legacy);
+		expect(
+			expectedPublicTranslationCanonical({
+				canonicalOrigin: HTML_BASE,
+				articleId: HTML_ID,
+				targetLocale: HTML_TARGET,
+			}),
+		).toBe(`${HTML_BASE}/articles/${HTML_ID}?lang=${HTML_TARGET}`);
+
+		const seen: string[] = [];
+		const verified = await verifyPublicArticleTranslation({
+			site: { canonicalOrigin: HTML_ORIGIN },
+			articleId: HTML_ID,
+			targetLocale: HTML_TARGET,
+			sourceLocale: HTML_SOURCE,
+			revision: "rev-2",
+			sourceArticleRevision: "rev-9",
+			fetch: htmlFetch(htmlProof(), 200, seen),
+		});
+		expect(verified.ok).toBe(true);
+		if (verified.ok) expect(verified.url).toBe(legacy);
+		expect(seen).toEqual([legacy]);
+		expect(
+			resolvePublicTranslationVerifyUrl({
+				site: { canonicalOrigin: HTML_ORIGIN },
+				articleId: HTML_ID,
+				targetLocale: HTML_TARGET,
+			}),
+		).toEqual({ ok: true, url: legacy });
+	});
+
+	test("/news, /guide, and /article are final HTML canonicals while JSON stays /articles", async () => {
+		for (const prefix of ["/news", "/guide", "/article"] as const) {
+			const html = `${HTML_ORIGIN}${prefix}/${HTML_ID}?lang=${HTML_TARGET}`;
+			const proof = `${HTML_ORIGIN}/articles/${HTML_ID}?lang=${HTML_TARGET}`;
+			const site = { canonicalOrigin: HTML_ORIGIN, articleHtmlPath: prefix };
+			expect(normalizeArticleHtmlPath(prefix)).toBe(prefix);
+			expect(parsePublicVerifySitePolicy(site)?.articleHtmlPath).toBe(prefix);
+			expect(
+				expectedPublicTranslationCanonical({
+					canonicalOrigin: HTML_ORIGIN,
+					articleId: HTML_ID,
+					targetLocale: HTML_TARGET,
+					site,
+				}),
+			).toBe(html);
+			expect(
+				expectedPublicTranslationCanonical({
+					canonicalOrigin: HTML_BASE,
+					articleId: HTML_ID,
+					targetLocale: HTML_TARGET,
+					articleHtmlPath: prefix,
+				}),
+			).toBe(`${HTML_BASE}${prefix}/${HTML_ID}?lang=${HTML_TARGET}`);
+
+			const assessed = assessPublicArticleTranslation({
+				json: htmlProof({ canonical: html, articleHtmlPath: "/articles", path: "/articles", url: proof }),
+				articleId: HTML_ID,
+				targetLocale: HTML_TARGET,
+				sourceLocale: HTML_SOURCE,
+				revision: "rev-2",
+				sourceArticleRevision: "rev-9",
+				site,
+			});
+			expect(assessed.ok).toBe(true);
+
+			const seen: string[] = [];
+			const verified = await verifyPublicArticleTranslation({
+				site,
+				articleId: HTML_ID,
+				targetLocale: HTML_TARGET,
+				sourceLocale: HTML_SOURCE,
+				revision: "rev-2",
+				sourceArticleRevision: "rev-9",
+				fetch: htmlFetch(htmlProof({ canonical: html }), 200, seen),
+			});
+			expect(verified.ok).toBe(true);
+			if (verified.ok) expect(verified.url).toBe(proof);
+			expect(seen).toEqual([proof]);
+			expect(
+				resolvePublicTranslationVerifyUrl({
+					site,
+					articleId: HTML_ID,
+					targetLocale: HTML_TARGET,
+				}),
+			).toEqual({ ok: true, url: proof });
+		}
+	});
+
+	test("scheme, host, query, hash, dot-segment, and encoded prefixes are rejected", async () => {
+		const invalid = [
+			"",
+			"news",
+			"/news/",
+			"/news//city",
+			"//evil.example/news",
+			"https://evil.example/news",
+			"http://evil.example/articles",
+			"https://thecupof.com/news",
+			"http://192.168.1.111/news",
+			"/news?lang=ru",
+			"/news#top",
+			"/news/../guide",
+			"/../news",
+			"/./news",
+			"/news/.",
+			"/news/..",
+			"/%2e%2e/news",
+			"/news/%2e%2e",
+			"/news%2fadmin",
+			"/news%2Fadmin",
+			"/%61rticles",
+			"/articles/%2fsecret",
+			"/articles/%5csecret",
+			"/%2e%2e",
+			"/foo/%2e/%2e/bar",
+			"javascript:/news",
+			"file:///etc/passwd",
+			"/news extra",
+			"/news\\admin",
+			"\\\\evil\\news",
+			"/articles/%2e%2e/%2e%2e/etc",
+		];
+		for (const articleHtmlPath of invalid) {
+			expect(normalizeArticleHtmlPath(articleHtmlPath)).toBeNull();
+			expect(parsePublicVerifySitePolicy({ canonicalOrigin: HTML_ORIGIN, articleHtmlPath })).toBeNull();
+			expect(
+				expectedPublicTranslationCanonical({
+					canonicalOrigin: HTML_ORIGIN,
+					articleId: HTML_ID,
+					targetLocale: HTML_TARGET,
+					articleHtmlPath,
+				}),
+			).toBeNull();
+			const seen: string[] = [];
+			const blocked = await verifyPublicArticleTranslation({
+				site: { canonicalOrigin: HTML_ORIGIN, articleHtmlPath },
+				articleId: HTML_ID,
+				targetLocale: HTML_TARGET,
+				sourceLocale: HTML_SOURCE,
+				revision: "rev-2",
+				sourceArticleRevision: "rev-9",
+				fetch: htmlFetch(htmlProof(), 200, seen),
+			});
+			expect(blocked).toEqual({ ok: false, reason: "site_policy_invalid" });
+			expect(seen).toHaveLength(0);
+		}
+		expect(parsePublicVerifySitePolicy({ canonicalOrigin: HTML_ORIGIN, articleHtmlPath: "/news", allowHosts: ["*"] })).toBeNull();
+	});
+
+	test("a payload path cannot replace the trusted prefix, and the wrong canonical is denied", () => {
+		const guide = `${HTML_ORIGIN}/guide/${HTML_ID}?lang=${HTML_TARGET}`;
+		const news = `${HTML_ORIGIN}/news/${HTML_ID}?lang=${HTML_TARGET}`;
+		const articles = `${HTML_ORIGIN}/articles/${HTML_ID}?lang=${HTML_TARGET}`;
+		const base = {
+			articleId: HTML_ID,
+			targetLocale: HTML_TARGET,
+			sourceLocale: HTML_SOURCE,
+			revision: "rev-2",
+			sourceArticleRevision: "rev-9",
+		};
+		const payloadPaths = {
+			articleHtmlPath: "/news",
+			htmlPath: "/news",
+			path: "/news",
+			url: news,
+			sourceCanonical: `${HTML_ORIGIN}/news/${HTML_ID}`,
+			targetCanonical: news,
+		};
+
+		expect(
+			assessPublicArticleTranslation({
+				...base,
+				canonicalOrigin: HTML_ORIGIN,
+				json: htmlProof({ ...payloadPaths, canonical: news }),
+			}),
+		).toEqual({ ok: false, reason: "public_canonical_mismatch" });
+
+		expect(
+			assessPublicArticleTranslation({
+				...base,
+				site: { canonicalOrigin: HTML_ORIGIN, articleHtmlPath: "/guide" },
+				json: htmlProof({ ...payloadPaths, canonical: news }),
+			}),
+		).toEqual({ ok: false, reason: "public_canonical_mismatch" });
+
+		expect(
+			assessPublicArticleTranslation({
+				...base,
+				site: { canonicalOrigin: HTML_ORIGIN, articleHtmlPath: "/guide" },
+				json: htmlProof({ ...payloadPaths, canonical: articles }),
+			}),
+		).toEqual({ ok: false, reason: "public_canonical_mismatch" });
+
+		expect(
+			assessPublicArticleTranslation({
+				...base,
+				site: { canonicalOrigin: HTML_ORIGIN, articleHtmlPath: "/article" },
+				json: htmlProof({ canonical: `${HTML_ORIGIN}/articles/${HTML_ID}?lang=${HTML_TARGET}` }),
+			}),
+		).toEqual({ ok: false, reason: "public_canonical_mismatch" });
+
+		const encoded = assessPublicArticleTranslation({
+			...base,
+			site: { canonicalOrigin: HTML_ORIGIN, articleHtmlPath: "/news" },
+			json: htmlProof({ canonical: `${HTML_ORIGIN}/%6eews/${HTML_ID}?lang=${HTML_TARGET}` }),
+		});
+		expect(encoded).toEqual({ ok: false, reason: "public_canonical_mismatch" });
+
+		const dotted = assessPublicArticleTranslation({
+			...base,
+			site: { canonicalOrigin: HTML_ORIGIN, articleHtmlPath: "/news" },
+			json: htmlProof({ canonical: `${HTML_ORIGIN}/news/./${HTML_ID}?lang=${HTML_TARGET}` }),
+		});
+		expect(dotted).toEqual({ ok: false, reason: "public_canonical_mismatch" });
+
+		const hosted = assessPublicArticleTranslation({
+			...base,
+			site: { canonicalOrigin: HTML_ORIGIN, articleHtmlPath: "/news" },
+			json: htmlProof({ canonical: `https://evil.example/news/${HTML_ID}?lang=${HTML_TARGET}` }),
+		});
+		expect(hosted).toEqual({ ok: false, reason: "public_canonical_mismatch" });
+
+		const accepted = assessPublicArticleTranslation({
+			...base,
+			articleHtmlPath: "/evil",
+			site: { canonicalOrigin: HTML_ORIGIN, articleHtmlPath: "/guide" },
+			json: htmlProof({ ...payloadPaths, canonical: guide }),
+		});
+		expect(accepted).toEqual({ ok: false, reason: "public_canonical_mismatch" });
+
+		expect(
+			assessPublicArticleTranslation({
+				...base,
+				site: { canonicalOrigin: HTML_ORIGIN, articleHtmlPath: "/guide" },
+				json: htmlProof({ ...payloadPaths, canonical: guide }),
+			}).ok,
+		).toBe(true);
+	});
+
+	test("status, revision, source revision, and redirect checks still fail under a custom prefix", async () => {
+		const site = { canonicalOrigin: HTML_ORIGIN, articleHtmlPath: "/news" };
+		const canonical = `${HTML_ORIGIN}/news/${HTML_ID}?lang=${HTML_TARGET}`;
+		const proof = `${HTML_ORIGIN}/articles/${HTML_ID}?lang=${HTML_TARGET}`;
+		const fields = {
+			articleId: HTML_ID,
+			targetLocale: HTML_TARGET,
+			sourceLocale: HTML_SOURCE,
+			revision: "rev-2",
+			sourceArticleRevision: "rev-9",
+			site,
+		};
+		expect(
+			assessPublicArticleTranslation({
+				...fields,
+				json: htmlProof({ canonical, status: "draft" }),
+			}),
+		).toEqual({ ok: false, reason: "not_published" });
+		expect(
+			assessPublicArticleTranslation({
+				...fields,
+				json: htmlProof({ canonical, revision: "rev-1" }),
+			}),
+		).toEqual({ ok: false, reason: "public_revision_mismatch" });
+		expect(
+			assessPublicArticleTranslation({
+				...fields,
+				json: htmlProof({ canonical, sourceArticleRevision: undefined, sourceRevision: undefined }),
+			}),
+		).toEqual({ ok: false, reason: "public_source_revision_missing" });
+		expect(
+			assessPublicArticleTranslation({
+				...fields,
+				json: htmlProof({ canonical, sourceArticleRevision: "rev-8", sourceRevision: "rev-8" }),
+			}),
+		).toEqual({ ok: false, reason: "public_source_revision_mismatch" });
+
+		const seen: string[] = [];
+		const redirected = await verifyPublicArticleTranslation({
+			site,
+			articleId: HTML_ID,
+			targetLocale: HTML_TARGET,
+			sourceLocale: HTML_SOURCE,
+			revision: "rev-2",
+			sourceArticleRevision: "rev-9",
+			fetch: (async (input: RequestInfo | URL) => {
+				seen.push(String(input));
+				return new Response(null, { status: 302, headers: { location: "https://evil.example/news" } });
+			}) as unknown as typeof fetch,
+		});
+		expect(redirected).toEqual({ ok: false, url: proof, reason: "redirect_denied" });
+		expect(seen).toEqual([proof]);
+
+		const wrong = await verifyPublicArticleTranslation({
+			site,
+			articleId: HTML_ID,
+			targetLocale: HTML_TARGET,
+			sourceLocale: HTML_SOURCE,
+			revision: "rev-2",
+			sourceArticleRevision: "rev-9",
+			fetch: htmlFetch(htmlProof({ canonical: `${HTML_ORIGIN}/articles/${HTML_ID}?lang=${HTML_TARGET}` })),
+		});
+		expect(wrong.ok).toBe(false);
+		if (!wrong.ok) {
+			expect(wrong.reason).toBe("public_canonical_mismatch");
+			expect(wrong.url).toBe(proof);
+		}
 	});
 });

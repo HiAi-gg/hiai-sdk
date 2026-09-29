@@ -10,6 +10,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * Translation payloads require opaque sourceArticleRevision. Source-head CAS is the site adapter's.
  * Public verification stays fail-closed on DEFAULT_PUBLIC_VERIFY_HOSTS unless the caller
  * passes PublicVerifySitePolicy for that site's canonical origin and base path.
+ * site.articleHtmlPath is the trusted final HTML canonical prefix (default `/articles`).
+ * The anonymous JSON proof URL stays `/articles/:id?lang` and is never taken from the payload.
  *
  * Handshake of Teams 1/2/4 is encoded here. Do not fork copies into
  * Kit / Post / Admin / each site. Canonical package home:
@@ -984,11 +986,17 @@ export const DEFAULT_PUBLIC_VERIFY_POLICY: PublicVerifyPolicy = {
  * `canonicalOrigin` is an absolute http(s) origin plus an optional deployment base path
  * (`https://thecupof.com`, `http://192.168.1.111/tourlark`). `allowHosts` adds exact
  * hostnames only; it is not unioned with DEFAULT_PUBLIC_VERIFY_HOSTS.
+ * `articleHtmlPath` is the local prefix for the final source and target HTML canonical.
+ * Omitted means `/articles`. It does not change the anonymous JSON proof path.
  */
 export type PublicVerifySitePolicy = {
 	readonly canonicalOrigin: string;
 	readonly allowHosts?: readonly string[];
+	readonly articleHtmlPath?: string;
 };
+
+/** Default final HTML prefix. Anonymous JSON proof fetch stays on this same prefix. */
+export const DEFAULT_ARTICLE_HTML_PATH = "/articles";
 
 export type ParsedPublicVerifySite = {
 	readonly protocol: "http:" | "https:";
@@ -996,6 +1004,7 @@ export type ParsedPublicVerifySite = {
 	readonly port: string;
 	readonly basePath: string;
 	readonly hosts: readonly string[];
+	readonly articleHtmlPath: string;
 };
 
 export type DisallowedPublicRedirect = "external" | "loopback";
@@ -1101,6 +1110,29 @@ function parseExtraHost(token: string, protocol: string, port: string): string |
 	return host;
 }
 
+const ARTICLE_HTML_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
+/**
+ * Already-normalized local prefix, or `/articles` when omitted.
+ * Scheme, host, query, hash, dot-segments, and percent-encoding are rejected.
+ */
+export function normalizeArticleHtmlPath(value: string | undefined): string | null {
+	if (value === undefined) return DEFAULT_ARTICLE_HTML_PATH;
+	if (typeof value !== "string") return null;
+	if (value.length < 2 || value.length > 128) return null;
+	if (value !== value.trim()) return null;
+	if (!value.startsWith("/") || value.startsWith("//") || value.endsWith("/")) return null;
+	if (value.includes("//") || value.includes("\\") || value.includes("?") || value.includes("#")) return null;
+	if (value.includes("%") || value.includes(":") || value.includes("@")) return null;
+	if (/[\u0000-\u0020\u007F]/.test(value)) return null;
+	const segments = value.slice(1).split("/");
+	if (segments.length === 0 || segments.length > 8) return null;
+	for (const segment of segments) {
+		if (segment === "." || segment === ".." || !ARTICLE_HTML_SEGMENT.test(segment)) return null;
+	}
+	return value;
+}
+
 /** Returns null when the caller policy is not a single trusted origin. Fail closed on null. */
 export function parsePublicVerifySitePolicy(site: PublicVerifySitePolicy): ParsedPublicVerifySite | null {
 	const raw = site.canonicalOrigin?.trim() ?? "";
@@ -1125,8 +1157,10 @@ export function parsePublicVerifySitePolicy(site: PublicVerifySitePolicy): Parse
 		if (extra === hostname || hosts.includes(extra)) continue;
 		hosts.push(extra);
 	}
+	const articleHtmlPath = normalizeArticleHtmlPath(site.articleHtmlPath);
+	if (!articleHtmlPath) return null;
 	const protocol: "http:" | "https:" = url.protocol === "https:" ? "https:" : "http:";
-	return { protocol, hostname, port: url.port, basePath, hosts };
+	return { protocol, hostname, port: url.port, basePath, hosts, articleHtmlPath };
 }
 
 function urlMatchesParsedSite(url: URL, site: ParsedPublicVerifySite): boolean {
@@ -1355,10 +1389,18 @@ export function assessPublicArticleTranslation(input: {
 	/** When set, the public body must name this exact source article revision. */
 	readonly sourceArticleRevision?: string;
 	/**
-	 * When set, `json.canonical` must be the translation URL on this origin and base path.
+	 * When set, `json.canonical` must be the final HTML URL on this origin and base path.
 	 * Omit it for callers that still use the default host list.
 	 */
 	readonly canonicalOrigin?: string;
+	/**
+	 * Trusted HTML prefix used when `site` is omitted. Omitted means `/articles`.
+	 * When `site` is set, only `site.articleHtmlPath` is used; a different value is denied.
+	 * Paths on the JSON payload are never read.
+	 */
+	readonly articleHtmlPath?: string;
+	/** Trusted site policy. Its origin and articleHtmlPath supply the HTML canonical. */
+	readonly site?: PublicVerifySitePolicy;
 }): PublicTranslationAssessment {
 	if (!input.json || typeof input.json !== "object" || Array.isArray(input.json)) {
 		return { ok: false, reason: "not_an_object" };
@@ -1388,11 +1430,29 @@ export function assessPublicArticleTranslation(input: {
 	if (input.sourceArticleRevision !== undefined && publishedSource.sourceArticleRevision !== input.sourceArticleRevision) {
 		return { ok: false, reason: "public_source_revision_mismatch" };
 	}
-	if (input.canonicalOrigin !== undefined) {
+	if (
+		input.site &&
+		input.canonicalOrigin !== undefined &&
+		input.canonicalOrigin !== input.site.canonicalOrigin
+	) {
+		return { ok: false, reason: "public_canonical_mismatch" };
+	}
+	if (
+		input.site &&
+		input.articleHtmlPath !== undefined &&
+		input.articleHtmlPath !== input.site.articleHtmlPath
+	) {
+		return { ok: false, reason: "public_canonical_mismatch" };
+	}
+	const trustedOrigin = input.site?.canonicalOrigin ?? input.canonicalOrigin;
+	if (trustedOrigin !== undefined) {
+		const trustedHtmlPath = input.site ? input.site.articleHtmlPath : input.articleHtmlPath;
 		const expected = expectedPublicTranslationCanonical({
-			canonicalOrigin: input.canonicalOrigin,
+			canonicalOrigin: trustedOrigin,
 			articleId: input.articleId,
 			targetLocale: target,
+			articleHtmlPath: trustedHtmlPath,
+			site: input.site,
 		});
 		const actual = rec.canonical;
 		if (typeof actual !== "string" || actual.trim() === "") {
@@ -1440,27 +1500,63 @@ export function projectPublicArticleTranslation(input: {
 }
 
 export function publicArticleTranslationPath(articleId: string, targetLocale: string): string {
-	return `/articles/${encodeURIComponent(articleId)}?lang=${encodeURIComponent(targetLocale)}`;
+	return `${DEFAULT_ARTICLE_HTML_PATH}/${encodeURIComponent(articleId)}?lang=${encodeURIComponent(targetLocale)}`;
 }
 
-/** Canonical URL a site policy requires on the public translation JSON. */
+/** Final HTML path for a trusted prefix. The id and `lang` query match the JSON proof path. */
+function translationHtmlCanonicalPath(articleHtmlPath: string, articleId: string, targetLocale: string): string {
+	const proof = publicArticleTranslationPath(articleId, targetLocale);
+	return `${articleHtmlPath}${proof.slice(DEFAULT_ARTICLE_HTML_PATH.length)}`;
+}
+
+/**
+ * Final HTML canonical a trusted site policy requires on the public translation JSON.
+ * The prefix comes from `site.articleHtmlPath` or `articleHtmlPath`, never from a payload.
+ * Omitted prefix keeps `/articles/:id?lang`.
+ */
 export function expectedPublicTranslationCanonical(input: {
 	readonly canonicalOrigin: string;
 	readonly articleId: string;
 	readonly targetLocale: string;
+	readonly articleHtmlPath?: string;
+	readonly site?: PublicVerifySitePolicy;
 }): string | null {
 	if (!input.articleId || /[\u0000-\u001F\u007F\\/]/.test(input.articleId) || input.articleId.includes("..")) {
 		return null;
 	}
 	if (canonicalizeArticleLocale(input.targetLocale) !== input.targetLocale) return null;
-	if (!parsePublicVerifySitePolicy({ canonicalOrigin: input.canonicalOrigin })) return null;
+	if (input.site && input.site.canonicalOrigin !== input.canonicalOrigin) return null;
+	if (
+		input.site &&
+		input.articleHtmlPath !== undefined &&
+		input.articleHtmlPath !== input.site.articleHtmlPath
+	) {
+		return null;
+	}
+	const articleHtmlPath = normalizeArticleHtmlPath(input.site ? input.site.articleHtmlPath : input.articleHtmlPath);
+	if (!articleHtmlPath) return null;
+	if (!parsePublicVerifySitePolicy({ canonicalOrigin: input.canonicalOrigin, articleHtmlPath })) return null;
 	return resolvePublicVerifyUrl(
-		publicArticleTranslationPath(input.articleId, input.targetLocale),
+		translationHtmlCanonicalPath(articleHtmlPath, input.articleId, input.targetLocale),
 		input.canonicalOrigin,
 	);
 }
 
+/** Path text before `?` or `#`, without decoding percent-escapes or dot-segments. */
+function rawHttpPath(value: string): string | null {
+	const match = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+(\/[^?#]*)?(?:\?[^#]*)?$/i.exec(value);
+	if (!match) return null;
+	const path = match[1] ?? "/";
+	if (!path.startsWith("/") || path.includes("//")) return null;
+	return path;
+}
+
 function samePublicCanonical(actual: string, expected: string, targetLocale: string): boolean {
+	if (actual !== actual.trim() || /[\u0000-\u001F\u007F\\]/.test(actual) || actual.includes("#")) return false;
+	const actualPath = rawHttpPath(actual);
+	const expectedPath = rawHttpPath(expected);
+	if (!actualPath || !expectedPath || actualPath !== expectedPath) return false;
+	if (hasDotSegment(actualPath) || hasDotSegment(expectedPath)) return false;
 	let left: URL;
 	let right: URL;
 	try {
@@ -1472,6 +1568,7 @@ function samePublicCanonical(actual: string, expected: string, targetLocale: str
 	if (left.username || left.password || left.hash) return false;
 	if (left.protocol !== right.protocol || left.port !== right.port) return false;
 	if (bareHostname(left) !== bareHostname(right) || left.pathname !== right.pathname) return false;
+	if (left.pathname !== actualPath || right.pathname !== expectedPath) return false;
 	const keys = [...left.searchParams.keys()];
 	return keys.length === 1 && keys[0] === "lang" && left.searchParams.get("lang") === targetLocale;
 }
@@ -1560,7 +1657,9 @@ export async function verifyPublicArticleTranslation(input: {
 		sourceLocale: input.sourceLocale,
 		revision: input.revision,
 		sourceArticleRevision: input.sourceArticleRevision,
+		site: input.site,
 		canonicalOrigin: input.site?.canonicalOrigin,
+		articleHtmlPath: input.site?.articleHtmlPath,
 	});
 	if (!assessed.ok) return { ok: false, url: resolved.url, reason: assessed.reason };
 	return {
