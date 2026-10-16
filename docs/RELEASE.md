@@ -10,11 +10,12 @@
 ## Owner-controlled repository and release steps
 
 1. Rename the existing private repository `HiAi-gg/project-machine-contract` to `HiAi-gg/hiai-sdk`. Preserve history, tags, PRs, and access. Do not create a replacement repo under the old name; the redirect depends on keeping that name unused.
-2. Verify the renamed repository, default branch, Actions access, and existing pinned-install behavior.
-3. After accepting the SDK commit, create and push annotated tag `v0.2.0`. The tag must point to the exact reviewed commit.
-4. Verify the tag resolves to that commit and that a clean GitHub Actions install can fetch the private dependency.
-5. Only then migrate consumers to `github:HiAi-gg/hiai-sdk#v0.2.0`, updating manifest and lockfile together.
-6. Never publish this package to npm in this release.
+2. Update the local checkout remote to `https://github.com/HiAi-gg/hiai-sdk.git` and verify it reaches the same repository ID, history, and tags.
+3. Verify the renamed repository, default branch, Actions access, and existing pinned-install behavior.
+4. After accepting the SDK commit, create and push annotated tag `v0.2.0`. The tag must point to the exact reviewed commit.
+5. Verify the tag resolves to that commit and that a clean GitHub Actions install can fetch the private dependency.
+6. Only then migrate consumers to `github:HiAi-gg/hiai-sdk#v0.2.0`, updating manifest and lockfile together.
+7. Never publish this package to npm in this release.
 
 Repository rename, push, and tag creation are owner steps. This working branch does not perform them.
 

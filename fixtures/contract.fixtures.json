@@ -2,7 +2,7 @@
   "contractVersion": "0.1.0",
   "packageVersion": "0.2.0",
   "package": "@hiai-gg/project-machine-contract",
-  "note": "Shared fixtures for CONTRACT_TESTED. No secrets. MOCK \u2260 production health. forms.submit is next-milestone, not M1.",
+  "note": "Shared fixtures for CONTRACT_TESTED. No secrets. MOCK ≠ production health. forms.submit is next-milestone, not M1.",
   "paths": {
     "discover": "/api/v1/project-capabilities",
     "operations": "/api/v1/operations",
@@ -20,43 +20,17 @@
         "environment": "dev",
         "availability": "up",
         "mock": false,
-        "languages": [
-          "en"
-        ],
+        "languages": ["en"],
         "publicUrl": "https://croco.team",
         "operations": [
-          {
-            "id": "capabilities.discover",
-            "implemented": true
-          },
-          {
-            "id": "articles.list",
-            "implemented": true
-          },
-          {
-            "id": "articles.get",
-            "implemented": true
-          },
-          {
-            "id": "pages.list",
-            "implemented": true
-          },
-          {
-            "id": "pages.get",
-            "implemented": true
-          },
-          {
-            "id": "articles.create",
-            "implemented": false
-          },
-          {
-            "id": "articles.update",
-            "implemented": false
-          },
-          {
-            "id": "articles.publish",
-            "implemented": false
-          }
+          { "id": "capabilities.discover", "implemented": true },
+          { "id": "articles.list", "implemented": true },
+          { "id": "articles.get", "implemented": true },
+          { "id": "pages.list", "implemented": true },
+          { "id": "pages.get", "implemented": true },
+          { "id": "articles.create", "implemented": false },
+          { "id": "articles.update", "implemented": false },
+          { "id": "articles.publish", "implemented": false }
         ]
       }
     },
@@ -69,76 +43,34 @@
         "environment": "dev",
         "availability": "up",
         "mock": false,
-        "languages": [
-          "en"
-        ],
+        "languages": ["en"],
         "publicUrl": "http://webs-cool.localhost/webs_cool",
         "operations": [
-          {
-            "id": "capabilities.discover",
-            "implemented": true
-          },
-          {
-            "id": "articles.list",
-            "implemented": true
-          },
-          {
-            "id": "articles.get",
-            "implemented": true
-          },
-          {
-            "id": "articles.create",
-            "implemented": true,
-            "requiresApproval": true
-          },
-          {
-            "id": "articles.update",
-            "implemented": true,
-            "requiresApproval": true
-          },
-          {
-            "id": "articles.publish",
-            "implemented": true,
-            "requiresApproval": true
-          },
-          {
-            "id": "articles.unpublish",
-            "implemented": true,
-            "requiresApproval": true
-          },
-          {
-            "id": "media.get",
-            "implemented": true
-          },
-          {
-            "id": "media.write",
-            "implemented": true
-          }
+          { "id": "capabilities.discover", "implemented": true },
+          { "id": "articles.list", "implemented": true },
+          { "id": "articles.get", "implemented": true },
+          { "id": "articles.create", "implemented": true, "requiresApproval": true },
+          { "id": "articles.update", "implemented": true, "requiresApproval": true },
+          { "id": "articles.publish", "implemented": true, "requiresApproval": true },
+          { "id": "articles.unpublish", "implemented": true, "requiresApproval": true },
+          { "id": "media.get", "implemented": true },
+          { "id": "media.write", "implemented": true }
         ]
       }
     },
     {
       "id": "discover.webs.unavailable",
-      "title": "Write exists in code but API is down \u2014 unavailable \u2260 unsupported",
+      "title": "Write exists in code but API is down — unavailable ≠ unsupported",
       "projectCapabilities": {
         "projectId": "webs",
         "contractVersion": "0.1.0",
         "environment": "dev",
         "availability": "down",
         "mock": false,
-        "languages": [
-          "en"
-        ],
+        "languages": ["en"],
         "operations": [
-          {
-            "id": "capabilities.discover",
-            "implemented": true
-          },
-          {
-            "id": "articles.publish",
-            "implemented": true,
-            "requiresApproval": true
-          }
+          { "id": "capabilities.discover", "implemented": true },
+          { "id": "articles.publish", "implemented": true, "requiresApproval": true }
         ]
       }
     },
@@ -151,43 +83,15 @@
         "environment": "preview",
         "availability": "down",
         "mock": false,
-        "languages": [
-          "en",
-          "pt",
-          "es"
-        ],
+        "languages": ["en", "pt", "es"],
         "operations": [
-          {
-            "id": "articles.list",
-            "implemented": true
-          },
-          {
-            "id": "articles.get",
-            "implemented": true
-          },
-          {
-            "id": "articles.create",
-            "implemented": true,
-            "requiresApproval": true
-          },
-          {
-            "id": "articles.update",
-            "implemented": true,
-            "requiresApproval": true
-          },
-          {
-            "id": "reviews.list",
-            "implemented": true
-          },
-          {
-            "id": "reviews.create",
-            "implemented": true
-          },
-          {
-            "id": "reviews.moderate",
-            "implemented": true,
-            "requiresApproval": true
-          }
+          { "id": "articles.list", "implemented": true },
+          { "id": "articles.get", "implemented": true },
+          { "id": "articles.create", "implemented": true, "requiresApproval": true },
+          { "id": "articles.update", "implemented": true, "requiresApproval": true },
+          { "id": "reviews.list", "implemented": true },
+          { "id": "reviews.create", "implemented": true },
+          { "id": "reviews.moderate", "implemented": true, "requiresApproval": true }
         ]
       }
     },
@@ -201,22 +105,10 @@
         "availability": "degraded",
         "mock": false,
         "operations": [
-          {
-            "id": "habits.list",
-            "implemented": true
-          },
-          {
-            "id": "habits.upsert",
-            "implemented": true
-          },
-          {
-            "id": "articles.list",
-            "implemented": false
-          },
-          {
-            "id": "articles.publish",
-            "implemented": false
-          }
+          { "id": "habits.list", "implemented": true },
+          { "id": "habits.upsert", "implemented": true },
+          { "id": "articles.list", "implemented": false },
+          { "id": "articles.publish", "implemented": false }
         ]
       }
     },
@@ -227,47 +119,33 @@
         "operation": "comments.create",
         "projectId": "croco",
         "environment": "dev",
-        "resource": {
-          "type": "article",
-          "id": "hiai-observe"
-        },
+        "resource": { "type": "article", "id": "hiai-observe" },
         "revision": "rev-fixture-1",
         "action": "comments.create",
-        "payload": {
-          "body": "fixture"
-        },
+        "payload": { "body": "fixture" },
         "idempotencyKey": "fix-unsupported-1"
       },
       "expect": {
         "http": 422,
-        "error": {
-          "code": "unsupported"
-        }
+        "error": { "code": "unsupported" }
       }
     },
     {
       "id": "error.unavailable.not-unsupported",
-      "title": "Webs write exists in code but API down \u2014 unavailable \u2260 unsupported",
+      "title": "Webs write exists in code but API down — unavailable ≠ unsupported",
       "request": {
         "operation": "articles.publish",
         "projectId": "webs",
         "environment": "dev",
-        "resource": {
-          "type": "article",
-          "id": "note-demo"
-        },
+        "resource": { "type": "article", "id": "note-demo" },
         "revision": "rev-fixture-2",
         "action": "articles.publish",
-        "payload": {
-          "status": "published"
-        },
+        "payload": { "status": "published" },
         "idempotencyKey": "fix-unavailable-1"
       },
       "expectWhenDown": {
         "http": 503,
-        "error": {
-          "code": "unavailable"
-        }
+        "error": { "code": "unavailable" }
       }
     },
     {
@@ -277,16 +155,11 @@
         "operation": "articles.update",
         "projectId": "webs",
         "environment": "dev",
-        "resource": {
-          "type": "article",
-          "id": "note-demo"
-        },
+        "resource": { "type": "article", "id": "note-demo" },
         "revision": "rev-1",
         "expectedRevision": "rev-1",
         "action": "articles.update",
-        "payload": {
-          "title": "Demo"
-        },
+        "payload": { "title": "Demo" },
         "idempotencyKey": "fix-idem-1",
         "approval": {
           "approvalId": "appr-fixture",
@@ -300,28 +173,20 @@
         }
       },
       "second": "same",
-      "expect": {
-        "kind": "replay",
-        "sameOperationId": true
-      }
+      "expect": { "kind": "replay", "sameOperationId": true }
     },
     {
       "id": "idempotency.conflict",
-      "title": "Same key + different payload \u2192 conflict; do not execute",
+      "title": "Same key + different payload → conflict; do not execute",
       "first": {
         "operation": "articles.update",
         "projectId": "webs",
         "environment": "dev",
-        "resource": {
-          "type": "article",
-          "id": "note-demo"
-        },
+        "resource": { "type": "article", "id": "note-demo" },
         "revision": "rev-1",
         "expectedRevision": "rev-1",
         "action": "articles.update",
-        "payload": {
-          "title": "A"
-        },
+        "payload": { "title": "A" },
         "idempotencyKey": "fix-idem-conflict",
         "approval": {
           "approvalId": "appr-fixture",
@@ -335,15 +200,11 @@
         }
       },
       "second": {
-        "payload": {
-          "title": "B"
-        }
+        "payload": { "title": "B" }
       },
       "expect": {
         "http": 409,
-        "error": {
-          "code": "conflict"
-        },
+        "error": { "code": "conflict" },
         "status": "conflict"
       }
     },
@@ -354,10 +215,7 @@
         "operation": "articles.publish",
         "projectId": "webs",
         "environment": "dev",
-        "resource": {
-          "type": "article",
-          "id": "note-demo"
-        },
+        "resource": { "type": "article", "id": "note-demo" },
         "revision": "rev-CURRENT",
         "action": "articles.publish",
         "payload": {},
@@ -375,14 +233,12 @@
       },
       "expect": {
         "http": 409,
-        "error": {
-          "code": "approval_stale"
-        }
+        "error": { "code": "approval_stale" }
       }
     },
     {
       "id": "async.expired-wait-not-absent",
-      "title": "Client stopped waiting \u2260 unpublished \u2014 GET receipt first",
+      "title": "Client stopped waiting ≠ unpublished — GET receipt first",
       "given": {
         "operationId": "op-fixture-wait",
         "status": "succeeded",
@@ -403,12 +259,7 @@
         "environment": "production",
         "availability": "unknown",
         "mock": true,
-        "operations": [
-          {
-            "id": "articles.list",
-            "implemented": true
-          }
-        ]
+        "operations": [{ "id": "articles.list", "implemented": true }]
       },
       "expect": {
         "discoveryState": "MOCK",
@@ -424,41 +275,17 @@
         "environment": "dev",
         "availability": "up",
         "mock": false,
-        "languages": [
-          "en"
-        ],
+        "languages": ["en"],
         "articleTranslations": {
-          "sourceLocales": [
-            "en"
-          ],
-          "targetLocales": [
-            "ru",
-            "pt-br"
-          ]
+          "sourceLocales": ["en"],
+          "targetLocales": ["ru", "pt-br"]
         },
         "operations": [
-          {
-            "id": "articles.list",
-            "implemented": true
-          },
-          {
-            "id": "articles.get",
-            "implemented": true
-          },
-          {
-            "id": "articles.translations.draft",
-            "implemented": true,
-            "requiresApproval": true
-          },
-          {
-            "id": "articles.translations.get",
-            "implemented": true
-          },
-          {
-            "id": "articles.translations.publish",
-            "implemented": true,
-            "requiresApproval": true
-          }
+          { "id": "articles.list", "implemented": true },
+          { "id": "articles.get", "implemented": true },
+          { "id": "articles.translations.draft", "implemented": true, "requiresApproval": true },
+          { "id": "articles.translations.get", "implemented": true },
+          { "id": "articles.translations.publish", "implemented": true, "requiresApproval": true }
         ]
       }
     }

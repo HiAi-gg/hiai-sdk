@@ -4,6 +4,8 @@ Wire/schema remains **`0.1.0`** (`PROJECT_MACHINE_CONTRACT_VERSION`). SDK packag
 
 ## Protocol and compatibility
 
+Capabilities and receipts must carry protocol version `0.1.0`; additive response fields are allowed. Package renaming does not change routes, request fields, or `ProjectMachine*` symbols.
+
 ## Import surfaces
 
 - `/contract`: protocol types, constants, and pure validation.

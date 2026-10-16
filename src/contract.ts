@@ -1,9 +1,10 @@
 /**
- * Team 2 — Project machine contract
- * Schema / wire version: 0.1.0. Package 0.1.1 adds InMemoryOperationStore.latest().
- * Package 0.1.2 adds stable payload fingerprint + HMAC approval proof (additive).
- * Package 0.1.3 adds isRejected and PROJECT_MACHINE_TRUST_MODE.
- * Unreleased main adds approval freshness and consumed-proof replay. Wire stays 0.1.0.
+ * HiAI SDK — Project machine protocol contract
+ * Wire version 0.1.0 is independent of package releases.
+ * Historical package additions: 0.1.1 latest(); 0.1.2 stable fingerprints and HMAC;
+ * 0.1.3 isRejected and PROJECT_MACHINE_TRUST_MODE.
+ * SDK 0.2.0 adds focused modules and a bounded, validated HTTP client. It retains
+ * approval freshness and consumed-proof replay. Routes and wire fields stay unchanged.
  * Unreleased article-translation draft/get/publish ids and locale metadata are additive.
  * Translation payloads require opaque sourceArticleRevision. Source-head CAS is the site adapter's.
  * Public verification stays fail-closed on DEFAULT_PUBLIC_VERIFY_HOSTS unless the caller
@@ -52,7 +53,7 @@ export type ContractPinKind = "dev-file" | "release-tag" | "immutable-sha" | "fo
 
 /**
  * Classify a consumer dependency spec for this package.
- * DEV-01: `file:…/project-machine-contract`. Release: annotated tag pin.
+ * DEV-01: `file:…/hiai-sdk`. Release: annotated tag pin.
  * Full SHA is immutable freeze until the owner publishes the tag. `#main` is never allowed.
  */
 export function classifyContractPin(spec: string): ContractPinKind {

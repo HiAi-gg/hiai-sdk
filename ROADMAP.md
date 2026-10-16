@@ -1,9 +1,11 @@
 # Roadmap — hiai-sdk
 
-Created 2026-09-13 from the local source inventory.
+The SDK 0.2.0 implementation is on local branch `agent/hiai-sdk-rename`, commit `a7bdbffd51c6f1d8ddd029dc9191550c28c1a886`. Wire version remains 0.1.0. The branch is not pushed or tagged.
 
-No roadmap existed. Package 0.2.0 has wire contract 0.1.0; HMAC, fail-closed approval trust, freshness, and consumed-proof replay are implemented. Sequenced work is in review: [TEAM_BACKLOG.md](TEAM_BACKLOG.md).
+## Release gate
 
-Sequenced tasks, dependencies and acceptance criteria: [TEAM_BACKLOG.md](TEAM_BACKLOG.md). This is the entry point, not a second task tracker.
+The repository owner must rename the existing private `HiAi-gg/project-machine-contract` repository to `HiAi-gg/hiai-sdk`, review the implementation, and publish immutable tag `v0.2.0`. Preserve all existing tags and history. The new repository name currently returns 404, so do not migrate consumer lockfiles yet.
 
-Kind: **library** (no product UI, no branded domain). 2026-09-15 recheck: `v0.1.3` tag exists at `f0bfc22`; origin `main` is `507c7de` with freshness/replay unreleased as a package; remote `contract` CI succeeded on that SHA. Source is not a website deploy.
+## After the tag
+
+Migrate Kit, Post, Admin, Webs, Croco, and ExpatFlow in isolated changes. Remove vendor copies only after their full behavior is represented and tested in the SDK. Verify private GitHub access in CI/container builds without embedding credentials. Record each consumer SHA, pin, and required checks in [docs/CONSUMER-PINS.md](docs/CONSUMER-PINS.md).
