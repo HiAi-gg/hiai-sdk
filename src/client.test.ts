@@ -19,6 +19,11 @@ describe("hiai-sdk client", () => {
       projectId: "p1", contractVersion: "0.1.0", environment: "dev", availability: "maybe", operations: [],
     })) as unknown as typeof fetch });
     await expect(invalidCapabilities.discover()).rejects.toMatchObject({ kind: "invalid_response" });
+    const invalidTranslations = createProjectMachineClient({ baseUrl: "https://machine.test", fetch: (async () => Response.json({
+      projectId: "p1", contractVersion: "0.1.0", environment: "dev", availability: "up", operations: [],
+      articleTranslations: { sourceLocales: "en", targetLocales: ["ru"] },
+    })) as unknown as typeof fetch });
+    await expect(invalidTranslations.discover()).rejects.toMatchObject({ kind: "invalid_response" });
     const invalidReceipt = createProjectMachineClient({ baseUrl: "https://machine.test", fetch: (async () => Response.json({ status: "completed" })) as unknown as typeof fetch });
     await expect(invalidReceipt.poll("op-1")).rejects.toMatchObject({ kind: "invalid_response" });
   });

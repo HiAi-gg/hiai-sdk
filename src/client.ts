@@ -28,7 +28,8 @@ function jsonError(code: ProjectError["code"], message: string): ProjectError { 
 function isProjectError(value: unknown): value is ProjectError {
  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
  const e = value as Record<string, unknown>;
- return typeof e.code === "string" && typeof e.message === "string";
+ const codes: readonly string[] = ["unsupported", "forbidden", "unauthorized", "unavailable", "invalid_input", "not_found", "conflict", "approval_required", "approval_stale", "conflict_revision", "internal"];
+ return typeof e.code === "string" && codes.includes(e.code) && typeof e.message === "string";
 }
 function requestSignal(options: ProjectMachineRequestOptions | undefined, defaultTimeoutMs: number): {
  signal: AbortSignal; cleanup: () => void; didTimeout: () => boolean

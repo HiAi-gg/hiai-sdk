@@ -825,6 +825,13 @@ export function isProjectCapabilities(value: unknown): value is ProjectCapabilit
   return typeof d.id === "string" && d.id.length > 0 && typeof d.implemented === "boolean" && (d.requiresApproval === undefined || typeof d.requiresApproval === "boolean");
  })) return false;
  if (v.languages !== undefined && (!Array.isArray(v.languages) || !v.languages.every((x) => typeof x === "string"))) return false;
+ if (v.articleTranslations !== undefined) {
+  const translations = v.articleTranslations;
+  if (!translations || typeof translations !== "object" || Array.isArray(translations)) return false;
+  const t = translations as Record<string, unknown>;
+  if (!Array.isArray(t.sourceLocales) || !t.sourceLocales.every((x) => typeof x === "string")) return false;
+  if (!Array.isArray(t.targetLocales) || !t.targetLocales.every((x) => typeof x === "string")) return false;
+ }
  if (v.publicUrl !== undefined && typeof v.publicUrl !== "string") return false;
  if (v.mock !== undefined && typeof v.mock !== "boolean") return false;
  return true;
