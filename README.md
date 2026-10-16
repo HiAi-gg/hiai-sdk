@@ -1,10 +1,21 @@
-# `@hiai-gg/project-machine-contract`
+# `@hiai-gg/hiai-sdk`
 
-Wire/schema stays ratified **`0.1.0`** (`PROJECT_MACHINE_CONTRACT_VERSION`). Package **`0.1.3`** (`PACKAGE_VERSION`) adds HMAC approval proofs, `isRejected`, the fail-closed approval trust boundary (`PROJECT_MACHINE_TRUST_MODE`); `0.1.1` (`v0.1.1`) only added `InMemoryOperationStore.latest()` — never retag an existing version. Canonical home: `/mnt/data/projects/project-machine-contract` · GitHub `HiAi-gg/project-machine-contract` (private). Do not fork copies into `webs`, `hiai-kit`, `hiai-admin`, or `hiai-post`.
+Wire/schema remains **`0.1.0`** (`PROJECT_MACHINE_CONTRACT_VERSION`). SDK package version is **`0.2.0`** (`PACKAGE_VERSION`). This release preserves `ProjectMachine*` names and the existing HTTP protocol while adding a modular SDK, bounded client requests, runtime response checks, and reliable polling.
 
-## Unreleased changes on main
+## Protocol and compatibility
 
-Approval freshness and consumed-proof replay are local development changes after the already published v0.1.3 tag. They are not part of that release. A future release requires a new version; never move v0.1.3.
+## Import surfaces
+
+- `/contract`: protocol types, constants, and pure validation.
+- `/client`: HTTP operations, polling, and typed client errors.
+- `/server`: HMAC approval checks and operation storage.
+- `/testing`: fixtures, mocks, and test approvals.
+- Root import: compatibility exports for the existing API.
+
+The client timeout defaults to 10 seconds. Pass `{ signal, timeoutMs }` to any client call to override one request. Submit is never retried automatically. If its result is uncertain, keep the same idempotency key and poll the operation. See [the mock-only example](examples/client.ts).
+
+
+The SDK source is based on GitHub main `9608394319014f5712bbbe9febd68542f6e3ef54`. Existing tags, especially `v0.1.3`, remain unchanged.
 
 ### Public verification migration
 
@@ -34,21 +45,16 @@ await verifyPublicArticleTranslation({
 - With `site`, public JSON `canonical` must equal `expectedPublicTranslationCanonical({ canonicalOrigin, articleId, targetLocale })`, and `locale` must be the target locale (`public_canonical_missing`, `public_canonical_mismatch`, `public_locale_mismatch`).
 - Redirects are not followed (`redirect_denied`). `classifyDisallowedPublicRedirect` reports `external` or `loopback` (loopback includes link-local and IPv4-mapped literals).
 - `policy.allowHosts` still replaces the default list when `site` is omitted. Prefer `site`. Legacy `isAllowedPublicVerifyUrl` still suffix-matches; `site.allowHosts` is exact.
-- Wire stays `0.1.0`. Package version stays `0.1.3` until a release tag. Pin the new commit SHA. This change is not pushed.
+- Wire stays `0.1.0`.
 
 ## Pinning
 
 | Where | Pin | Why |
 |---|---|---|
-| DEV-01 trees (`webs`, `croco`, `hiai-kit`, `hiai-post`, `hiai-admin`, `expatflow`) | `"file:../project-machine-contract"` (relative to the consumer's `package.json`) | Same working tree, no publish step; `bun install --frozen-lockfile` stays reproducible because the lockfile records the resolved file path, not a hash. |
-| Release / Coolify / any host that is not DEV-01 | `"github:HiAi-gg/project-machine-contract#v0.1.3"` | Immutable annotated tag on the reviewed SHA. Never `#main`, never a floating branch. |
+| Local development | `file:../hiai-sdk` | Temporary local link for validation only; do not commit it to a release branch. |
+| Release / CI / Coolify | `github:HiAi-gg/hiai-sdk#v0.2.0` | Use only after the owner renames the existing repository and verifies the immutable tag. Never use a floating branch. |
 
-Release procedure for a new pin (one concern per step, no push from DEV-01 automation):
-
-1. Land the contract commits on `main`; `bun install --frozen-lockfile && bun run typecheck && bun test` must pass in a clean `git archive` of `HEAD` (see `isolated-build-pack` evidence in the launch manifest).
-2. Bump `version` in `package.json` in its own commit; create the annotated tag `v<version>` on that commit locally.
-3. **Push is a human action** (repo owner, GitHub `HiAi-gg`): `git push origin main v<version>`. Until the tag is on GitHub the `github:#v<version>` pin is *not installable* anywhere except DEV-01, and consumers must keep `file:`.
-4. Consumers switch `file:` → `github:#v<version>` in their release branch only, run `bun install` (lockfile changes), commit `package.json` + `bun.lock` together, then re-run their own lint/typecheck/test/build.
+Follow the owner-controlled rename and release sequence in [docs/RELEASE.md](docs/RELEASE.md). Do not commit local `file:` dependencies to consumer release branches.
 
 Runtime version check: `PROJECT_MACHINE_CONTRACT_VERSION` (wire) is what services negotiate; the package version only tracks the TypeScript surface. Helpers: `classifyContractPin`, `isAllowedContractPin`, `RELEASE_GITHUB_PIN`. Inventory of current DEV-01 consumers: [`docs/CONSUMER-PINS.md`](docs/CONSUMER-PINS.md). Owner-only tag/push checklist: [`docs/RELEASE.md`](docs/RELEASE.md).
 
@@ -65,6 +71,6 @@ Handshake of Teams 1/2/4 is encoded in `src/contract.ts`.
 | Runner/worker | separate contour |
 
 ```bash
-cd /mnt/data/projects/project-machine-contract
+cd /mnt/data/projects/hiai-sdk
 bun test
 ```

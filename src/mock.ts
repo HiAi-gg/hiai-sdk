@@ -5,7 +5,6 @@ import {
 	type ProjectCapabilities,
 	type ProjectMachineTransport,
 	type Revision,
-	FIXTURE_APPROVAL_PROOF_SECRET,
 	PROJECT_MACHINE_CONTRACT_VERSION,
 	articleTranslationResourceId,
 	isArticleTranslationOperation,
@@ -13,8 +12,8 @@ import {
 	publicArticleTranslationPath,
 	readSourceArticleRevision,
 	resourceKey,
-	signApprovalBinding,
 } from "./contract";
+import { FIXTURE_APPROVAL_PROOF_SECRET, signApprovalBinding } from "./approval";
 import { InMemoryOperationStore } from "./store";
 
 export type MockArticle = {

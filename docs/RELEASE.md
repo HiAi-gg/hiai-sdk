@@ -1,43 +1,23 @@
-# Human release checklist — `@hiai-gg/project-machine-contract`
+# Owner release checklist — `@hiai-gg/hiai-sdk`
 
-Owner-only. Automation on DEV-01 must not `git push`, tag, or publish. Coordinator and GitHub stay with the owner.
+## Before the rename
 
-Wire/schema stays **`0.1.0`** (`PROJECT_MACHINE_CONTRACT_VERSION`). Package version (`PACKAGE_VERSION`, currently `0.1.3`) tracks the TypeScript surface only. Never retag an existing `v*` tag.
+- [ ] Review the SDK diff against GitHub main `9608394319014f5712bbbe9febd68542f6e3ef54`.
+- [ ] Confirm `bun install --frozen-lockfile`, `bun run typecheck`, and `bun test` on the accepted commit.
+- [ ] Keep protocol version `0.1.0`, routes, request fields, and `ProjectMachine*` names unchanged.
+- [ ] Preserve all existing tags, especially `v0.1.3`.
 
-## Before a package bump
+## Owner-controlled repository and release steps
 
-- [ ] Working tree is the canonical checkout `/mnt/data/projects/project-machine-contract` (no copies, no worktrees).
-- [ ] `PACKAGE_VERSION` in `src/contract.ts` matches `package.json` `version` and is **not** equal to `PROJECT_MACHINE_CONTRACT_VERSION`.
-- [ ] `RELEASE_GIT_TAG` is `v` + package version; `RELEASE_GITHUB_PIN` is `github:HiAi-gg/project-machine-contract#v<package>`.
-- [ ] `bun install --frozen-lockfile` then `bun run typecheck` then `bun test` pass on the canonical checkout at the intended release commit; verify tracked source is clean, without creating project copies.
-- [ ] No second `contract.ts` / forked `ApprovalBinding` in this tree (`src/types.ts` is a re-export only).
-- [ ] Consumers still negotiate **wire** `0.1.0`. Do not teach clients to compare package versions on the wire.
+1. Rename the existing private repository `HiAi-gg/project-machine-contract` to `HiAi-gg/hiai-sdk`. Preserve history, tags, PRs, and access. Do not create a replacement repo under the old name; the redirect depends on keeping that name unused.
+2. Verify the renamed repository, default branch, Actions access, and existing pinned-install behavior.
+3. After accepting the SDK commit, create and push annotated tag `v0.2.0`. The tag must point to the exact reviewed commit.
+4. Verify the tag resolves to that commit and that a clean GitHub Actions install can fetch the private dependency.
+5. Only then migrate consumers to `github:HiAi-gg/hiai-sdk#v0.2.0`, updating manifest and lockfile together.
+6. Never publish this package to npm in this release.
 
-## Cut the version (local only)
+Repository rename, push, and tag creation are owner steps. This working branch does not perform them.
 
-1. Land contract commits on `main`.
-2. Bump `package.json` `version` and `PACKAGE_VERSION` in the same commit.
-3. Create the annotated tag locally: `git tag -a v<version> -m "project-machine-contract v<version>"` on that commit.
-4. **Stop.** Do not push.
+## Rollback
 
-## Remote (owner, GitHub `HiAi-gg`)
-
-5. Owner runs: `git push origin main v<version>`.
-6. Until that tag exists on GitHub, release hosts cannot install `github:#v<version>`. DEV-01 consumers keep `file:…/project-machine-contract`.
-7. After the tag is public, release / Coolify branches switch to `github:HiAi-gg/project-machine-contract#v<version>` (never `#main`, never a floating branch). SHA pins are an allowed freeze, not the documented release pin.
-8. Consumer `package.json` and `bun.lock` change together. Re-run that consumer's typecheck/test.
-
-## Forbidden
-
-- Push or tag from an agent, CI job, or DEV-01 automation.
-- Moving an existing annotated tag.
-- Publishing this private package to npm.
-- Forking this library into `webs`, `hiai-kit`, `hiai-admin`, `hiai-post`, or a site tree.
-
-## Current coordinator mandate — 2026-09-13
-
-The owner explicitly authorized this portfolio coordinator to push independently accepted source changes to existing GitHub repositories. That scoped mandate permits the source commit on main in this run. It does not request publishing a new package version or changing tags. Remote v0.1.3 already exists and resolves to f0bfc22eeefb6b16004dd6bd5129059a046bf3e9; preserve it. New changes on main remain unreleased.
-
-## 2026-09-15 night
-
-Grok implements in this tree; Codex reviews and accepts. Project `AGENTS.md` still: owner alone pushes and tags. Do not retag `v0.1.3`. Do not publish npm. Unreleased freshness/replay on `main` (`507c7de`) needs a **new** package version if it is to be a release pin. This night does not cut that version.
+Keep the previous consumer manifests and lockfiles and any prior images. Roll back each consumer by reverting its migration commit. Never move the SDK release tag.

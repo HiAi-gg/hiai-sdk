@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@hiai-gg/project-machine-contract",
+      "name": "@hiai-gg/hiai-sdk",
       "devDependencies": {
         "@types/bun": "^1.4.1",
         "typescript": "^6.0.3",

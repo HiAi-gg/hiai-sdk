@@ -23,17 +23,17 @@ const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
 const lockText = readFileSync(join(root, "bun.lock"), "utf8");
 
 describe("wire versus package version pins", () => {
-	test("wire 0.1.0 is distinct from package 0.1.3", () => {
+	test("wire 0.1.0 is distinct from package 0.2.0", () => {
 		expect(schemaVersion).toBe("0.1.0");
 		expect(PROJECT_MACHINE_CONTRACT_VERSION).toBe("0.1.0");
-		expect(PACKAGE_VERSION).toBe("0.1.3");
+		expect(PACKAGE_VERSION).toBe("0.2.0");
 		expect(pkg.version).toBe(PACKAGE_VERSION);
 		expect(pkg.name).toBe(PACKAGE_NAME);
 		expect(PROJECT_MACHINE_CONTRACT_VERSION).not.toBe(PACKAGE_VERSION);
 		expect(fixtures.contractVersion).toBe("0.1.0");
-		expect(fixtures.packageVersion).toBe("0.1.3");
-		expect(RELEASE_GIT_TAG).toBe("v0.1.3");
-		expect(RELEASE_GITHUB_PIN).toBe("github:HiAi-gg/project-machine-contract#v0.1.3");
+		expect(fixtures.packageVersion).toBe("0.2.0");
+		expect(RELEASE_GIT_TAG).toBe("v0.2.0");
+		expect(RELEASE_GITHUB_PIN).toBe("github:HiAi-gg/hiai-sdk#v0.2.0");
 	});
 
 	test("this package lockfile is paired with package.json", () => {
@@ -44,6 +44,7 @@ describe("wire versus package version pins", () => {
 	test("release tag pin is immutable; floating refs are refused", () => {
 		expect(classifyContractPin(RELEASE_GITHUB_PIN)).toBe("release-tag");
 		expect(isAllowedContractPin(RELEASE_GITHUB_PIN)).toBe(true);
+		expect(classifyContractPin("file:../hiai-sdk")).toBe("dev-file");
 		expect(classifyContractPin("file:../project-machine-contract")).toBe("dev-file");
 		expect(classifyContractPin("file:../../../project-machine-contract")).toBe("dev-file");
 		expect(
@@ -79,7 +80,7 @@ describe("wire versus package version pins", () => {
 				);
 			}) as unknown as typeof fetch,
 		});
-		await expect(client.discover()).rejects.toThrow(/unexpected contractVersion 0\.9\.9/);
+		await expect(client.discover()).rejects.toThrow(/protocol version is incompatible/);
 		expect(calls[0]).toContain("/api/v1/project-capabilities");
 
 		const matching = createProjectMachineClient({

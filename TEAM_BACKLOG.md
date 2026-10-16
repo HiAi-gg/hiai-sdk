@@ -1,4 +1,4 @@
-# Team backlog — project-machine-contract
+# Team backlog — hiai-sdk
 
 Source audit: **2026-09-13**, rechecked **2026-09-15**. Kind: **library**.
 Baseline HEAD: `507c7deca63c4a9e9e17550ebb290bf296559cf5` on `main` (origin in sync). Tagged release `v0.1.3` remains `f0bfc22eeefb6b16004dd6bd5129059a046bf3e9`.
@@ -70,3 +70,11 @@ CI definitions: `.github/workflows/ci.yml` (test + typecheck). Presence does not
 Before acceptance attach actual test/typecheck/build evidence and explicitly record pending runtime/visual checks.
 
 Independent local acceptance: [COORDINATOR-20260913.md](docs/acceptance/COORDINATOR-20260913.md). Source commit is authorized; release tags and downstream adoption are separate.
+
+
+## hiai-sdk 0.2.0 implementation
+
+- [x] Split contract, client, server verification, and testing entrypoints while preserving root exports.
+- [x] Add bounded HTTP calls, typed errors, response validation, and terminal-aware polling.
+- [ ] Owner: rename the private GitHub repository and publish tag v0.2.0 after review.
+- [ ] Migrate consumers after the immutable tag is available.

@@ -7,11 +7,9 @@ import {
 	type ProjectError,
 	approvalFreshness,
 	approvalMatchesRequest,
-	approvalProofSecretsFromEnv,
 	articleTranslationRequiresApproval,
 	DEFAULT_APPROVAL_MAX_AGE_MS,
 	isArticleTranslationOperation,
-	isAuthenticApproval,
 	isOpaqueRevision,
 	isTerminalReceipt,
 	operationFingerprint,
@@ -20,6 +18,7 @@ import {
 	validateArticleTranslationRequest,
 	type MachineScope,
 } from "./contract";
+import { approvalProofSecretsFromEnv, isAuthenticApproval } from "./approval";
 
 export type StoredOperation = {
 	readonly request: OperationRequest;

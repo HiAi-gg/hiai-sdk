@@ -1,5 +1,3 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
-
 /**
  * Team 2 — Project machine contract
  * Schema / wire version: 0.1.0. Package 0.1.1 adds InMemoryOperationStore.latest().
@@ -15,8 +13,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  *
  * Handshake of Teams 1/2/4 is encoded here. Do not fork copies into
  * Kit / Post / Admin / each site. Canonical package home:
- * /mnt/data/projects/project-machine-contract
- * (GitHub HiAi-gg/project-machine-contract).
+ * /mnt/data/projects/hiai-sdk
+ * (GitHub HiAi-gg/hiai-sdk).
  *
  * Ownership:
  *   ProjectCapabilities / ProjectOperation → Team 2
@@ -34,14 +32,14 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * Existing project HTTP stays compatible until a separate migration.
  */
 
-export const PACKAGE_NAME = "@hiai-gg/project-machine-contract" as const;
+export const PACKAGE_NAME = "@hiai-gg/hiai-sdk" as const;
 /** npm/git package version. Not the wire/schema version services negotiate. */
-export const PACKAGE_VERSION = "0.1.3" as const;
+export const PACKAGE_VERSION = "0.2.0" as const;
 export const schemaVersion = "0.1.0" as const;
 export const PROJECT_MACHINE_CONTRACT_VERSION = schemaVersion;
 export const DRAFT_CONTRACT_VERSION = "0.1.0-draft" as const;
 export const RELEASE_GIT_TAG = `v${PACKAGE_VERSION}` as const;
-export const RELEASE_GITHUB_PIN = `github:HiAi-gg/project-machine-contract#${RELEASE_GIT_TAG}` as const;
+export const RELEASE_GITHUB_PIN = `github:HiAi-gg/hiai-sdk#${RELEASE_GIT_TAG}` as const;
 
 /** @deprecated Ratified. Old draft label; not the wire version. */
 export const UNRATIFIED_RELEASE_VERSION = DRAFT_CONTRACT_VERSION;
@@ -62,9 +60,9 @@ export function classifyContractPin(spec: string): ContractPinKind {
 	if (trimmed.startsWith("file:")) {
 		const path = trimmed.slice("file:".length).replaceAll("\\", "/").replace(/\/+$/, "");
 		const base = path.split("/").filter(Boolean).pop() ?? "";
-		return base === "project-machine-contract" ? "dev-file" : "forbidden-float";
+		return base === "hiai-sdk" || base === "project-machine-contract" ? "dev-file" : "forbidden-float";
 	}
-	const gh = /^github:HiAi-gg\/project-machine-contract(?:#(.+))?$/.exec(trimmed);
+	const gh = /^github:HiAi-gg\/(?:hiai-sdk|project-machine-contract)(?:#(.+))?$/.exec(trimmed);
 	if (!gh) return "forbidden-float";
 	const ref = gh[1];
 	if (!ref) return "forbidden-float";
@@ -776,10 +774,11 @@ export function isRejected(value: OperationReceipt | RejectedOperation): value i
 	return "http" in value && typeof (value as { http?: unknown }).http === "number";
 }
 
+export type ProjectMachineRequestOptions = { readonly signal?: AbortSignal; readonly timeoutMs?: number };
 export type ProjectMachineTransport = {
-	discover(): Promise<ProjectCapabilities>;
-	submit(req: OperationRequest): Promise<OperationReceipt | RejectedOperation>;
-	poll(operationId: string): Promise<OperationReceipt | RejectedOperation>;
+ discover(options?: ProjectMachineRequestOptions): Promise<ProjectCapabilities>;
+ submit(req: OperationRequest, options?: ProjectMachineRequestOptions): Promise<OperationReceipt | RejectedOperation>;
+ poll(operationId: string, options?: ProjectMachineRequestOptions): Promise<OperationReceipt | RejectedOperation>;
 };
 
 /**
@@ -810,6 +809,42 @@ export function isTerminalReceipt(status: OperationStatus | string): boolean {
 
 export function isOperationStatus(value: unknown): value is OperationStatus {
 	return typeof value === "string" && (OPERATION_STATUSES as readonly string[]).includes(value);
+}
+
+/** Runtime validation for the stable discover response. Unknown additive fields are allowed. */
+export function isProjectCapabilities(value: unknown): value is ProjectCapabilities {
+ if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+ const v = value as Record<string, unknown>;
+ if (typeof v.projectId !== "string" || !v.projectId.trim()) return false;
+ if (typeof v.contractVersion !== "string" || !v.contractVersion) return false;
+ if (!["dev", "preview", "production"].includes(String(v.environment))) return false;
+ if (!["up", "down", "degraded", "unknown"].includes(String(v.availability))) return false;
+ if (!Array.isArray(v.operations) || !v.operations.every((op) => {
+  if (!op || typeof op !== "object" || Array.isArray(op)) return false;
+  const d = op as Record<string, unknown>;
+  return typeof d.id === "string" && d.id.length > 0 && typeof d.implemented === "boolean" && (d.requiresApproval === undefined || typeof d.requiresApproval === "boolean");
+ })) return false;
+ if (v.languages !== undefined && (!Array.isArray(v.languages) || !v.languages.every((x) => typeof x === "string"))) return false;
+ if (v.publicUrl !== undefined && typeof v.publicUrl !== "string") return false;
+ if (v.mock !== undefined && typeof v.mock !== "boolean") return false;
+ return true;
+}
+
+/** Runtime validation for receipts; result stays intentionally extensible. */
+export function isOperationReceipt(value: unknown): value is OperationReceipt {
+ if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+ const v = value as Record<string, unknown>;
+ if (typeof v.operationId !== "string" || !v.operationId || !isOperationStatus(v.status)) return false;
+ if (typeof v.idempotencyKey !== "string" || !v.idempotencyKey || typeof v.acceptedAt !== "string" || !v.acceptedAt) return false;
+ if (v.waitHintSec !== undefined && (typeof v.waitHintSec !== "number" || !Number.isFinite(v.waitHintSec))) return false;
+ if (v.completedAt !== undefined && typeof v.completedAt !== "string") return false;
+ if (v.error !== undefined) {
+  const e = v.error;
+  if (!e || typeof e !== "object" || Array.isArray(e)) return false;
+  const error = e as Record<string, unknown>;
+  if (typeof error.code !== "string" || typeof error.message !== "string") return false;
+ }
+ return true;
 }
 
 export const TRACE_ONLY_PAYLOAD_KEYS = ["taskId", "jobId", "correlationId", "traceId"] as const;
@@ -855,84 +890,6 @@ export function operationFingerprint(req: {
 		environment: req.environment,
 		payload: stripTraceMetadata(req.payload),
 	});
-}
-
-export const FIXTURE_APPROVAL_PROOF_SECRET = "project-machine-fixture-proof";
-export const APPROVAL_PROOF_PREFIX = "v1:" as const;
-
-export function approvalDecisionCanon(bind: ApprovalBinding): string {
-	return stableStringify({
-		approvalId: bind.approvalId,
-		authority: bind.authority,
-		projectId: bind.projectId,
-		environment: bind.environment,
-		action: bind.action,
-		resourceId: bind.resourceId,
-		revision: bind.revision,
-		decidedAt: bind.decidedAt,
-		actorRef: bind.actorRef ?? "",
-	});
-}
-
-function hmacHex(secret: string, data: string): string {
-	return createHmac("sha256", secret).update(data).digest("hex");
-}
-
-export function signApprovalBinding(bind: ApprovalBinding, secret: string): ApprovalBinding {
-	const unsigned = { ...bind, proof: undefined };
-	delete (unsigned as { proof?: string }).proof;
-	return { ...bind, proof: `${APPROVAL_PROOF_PREFIX}${hmacHex(secret, approvalDecisionCanon(unsigned))}` };
-}
-
-/**
- * Approval trust boundary.
- *
- * `PROJECT_MACHINE_TRUST_MODE`:
- *   - `service` — only `APPROVAL_PROOF_SECRET` is trusted. Unset secret → nothing is trusted (fail-closed).
- *   - `fixture` — explicit test opt-in: the public fixture secret is trusted in addition to
- *     `APPROVAL_PROOF_SECRET`. Refused under `NODE_ENV=production`.
- *   - unset / unknown — treated as `service`. The fixture secret is NEVER trusted implicitly;
- *     `NODE_ENV` (unset, development, test) does not enable it.
- *
- * HMAC proves possession of the shared signing secret, not the human decision itself. Any holder
- * of `APPROVAL_PROOF_SECRET` can mint approvals; a Kit/caller that must not issue human approval
- * must not receive it. Post (approval authority) signs; Project APIs verify.
- */
-export const APPROVAL_TRUST_MODE_ENV = "PROJECT_MACHINE_TRUST_MODE" as const;
-export type ApprovalTrustMode = "service" | "fixture";
-
-export function approvalTrustMode(env: NodeJS.Dict<string> = process.env): ApprovalTrustMode {
-	const raw = env[APPROVAL_TRUST_MODE_ENV];
-	if (raw === "fixture" && env.NODE_ENV !== "production") return "fixture";
-	return "service";
-}
-
-export function approvalProofSecretsFromEnv(env: NodeJS.Dict<string> = process.env): string[] {
-	const secrets: string[] = [];
-	if (typeof env.APPROVAL_PROOF_SECRET === "string" && env.APPROVAL_PROOF_SECRET.length > 0) {
-		secrets.push(env.APPROVAL_PROOF_SECRET);
-	}
-	if (approvalTrustMode(env) === "fixture") secrets.push(FIXTURE_APPROVAL_PROOF_SECRET);
-	return secrets;
-}
-
-export function verifyApprovalProof(bind: ApprovalBinding, secrets: readonly string[]): boolean {
-	if (!bind.proof?.startsWith(APPROVAL_PROOF_PREFIX) || secrets.length === 0) return false;
-	const actual = Buffer.from(bind.proof);
-	for (const secret of secrets) {
-		const expected = Buffer.from(
-			`${APPROVAL_PROOF_PREFIX}${hmacHex(secret, approvalDecisionCanon(bind))}`,
-		);
-		if (actual.length === expected.length && timingSafeEqual(actual, expected)) return true;
-	}
-	return false;
-}
-
-export function isAuthenticApproval(
-	bind: ApprovalBinding,
-	secrets: readonly string[] = approvalProofSecretsFromEnv(),
-): boolean {
-	return verifyApprovalProof(bind, secrets);
 }
 
 /** Default approval lifetime. Bindings older than this fail closed as stale. */
@@ -1163,7 +1120,7 @@ export function parsePublicVerifySitePolicy(site: PublicVerifySitePolicy): Parse
 	return { protocol, hostname, port: url.port, basePath, hosts, articleHtmlPath };
 }
 
-function urlMatchesParsedSite(url: URL, site: ParsedPublicVerifySite): boolean {
+export function urlMatchesParsedSite(url: URL, site: ParsedPublicVerifySite): boolean {
 	if (url.protocol !== site.protocol || url.port !== site.port) return false;
 	if (url.username || url.password || url.hash) return false;
 	const host = bareHostname(url);
@@ -1277,67 +1234,6 @@ export function classifyDisallowedPublicRedirect(
 	return null;
 }
 
-export async function fetchAnonymousPublicArticle(
-	url: string,
-	opts?: {
-		fetch?: typeof fetch;
-		policy?: Partial<PublicVerifyPolicy>;
-		site?: PublicVerifySitePolicy;
-	},
-): Promise<{ ok: boolean; status?: number; json?: Record<string, unknown>; reason?: string }> {
-	const policy: PublicVerifyPolicy = { ...DEFAULT_PUBLIC_VERIFY_POLICY, ...opts?.policy };
-	if (opts?.site) {
-		const parsed = parsePublicVerifySitePolicy(opts.site);
-		if (!parsed) return { ok: false, reason: "site_policy_invalid" };
-		let target: URL;
-		try {
-			target = new URL(url);
-		} catch {
-			return { ok: false, reason: "host_not_allowlisted" };
-		}
-		if (!urlMatchesParsedSite(target, parsed)) return { ok: false, reason: "host_not_allowlisted" };
-	} else if (!isAllowedPublicVerifyUrl(url, policy.allowHosts)) {
-		return { ok: false, reason: "host_not_allowlisted" };
-	}
-	const fetchImpl = opts?.fetch ?? fetch;
-	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(), policy.timeoutMs);
-	try {
-		const res = await fetchImpl(url, {
-			method: "GET",
-			redirect: "error",
-			headers: { accept: "application/json" },
-			signal: controller.signal,
-		});
-		if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
-			await res.body?.cancel().catch(() => undefined);
-			return { ok: false, status: res.status, reason: "redirect_denied" };
-		}
-		const buf = await res.arrayBuffer();
-		if (buf.byteLength > policy.maxBytes) return { ok: false, status: res.status, reason: "response_too_large" };
-		if (!res.ok) return { ok: false, status: res.status, reason: "http_not_ok" };
-		const text = new TextDecoder().decode(buf);
-		let json: Record<string, unknown>;
-		try {
-			json = JSON.parse(text) as Record<string, unknown>;
-		} catch {
-			return { ok: false, status: res.status, reason: "not_json" };
-		}
-		return { ok: true, status: res.status, json };
-	} catch (err) {
-		const message = err instanceof Error ? err.message : String(err);
-		if (/abort/i.test(message)) return { ok: false, reason: "timeout" };
-		if (/redirect/i.test(message)) return { ok: false, reason: "redirect_denied" };
-		return { ok: false, reason: "fetch_failed" };
-	} finally {
-		clearTimeout(timer);
-	}
-}
-
-/**
- * Keys that must never appear on an anonymous public article body.
- * Matched case-insensitively at the top level only, so article copy can contain the words.
- */
 export const PUBLIC_TRANSLATION_FORBIDDEN_KEYS = [
 	"authorization",
 	"cookie",
@@ -1612,66 +1508,6 @@ export function resolvePublicTranslationVerifyUrl(input: {
  * Anonymous GET only. There is no credential argument: public verification must not send
  * Authorization, cookies, or approval proofs. Draft JSON and source-locale JSON are not success.
  */
-export async function verifyPublicArticleTranslation(input: {
-	readonly publicBaseUrl?: string;
-	readonly articleId: string;
-	readonly targetLocale: string;
-	readonly sourceLocale?: string;
-	readonly revision: string;
-	readonly sourceArticleRevision?: string;
-	readonly fetch?: typeof fetch;
-	readonly policy?: Partial<PublicVerifyPolicy>;
-	/** Per-site origin and exact hosts. Replaces the default allowlist for this call. */
-	readonly site?: PublicVerifySitePolicy;
-}): Promise<
-	| {
-			readonly ok: true;
-			readonly url: string;
-			readonly locale: string;
-			readonly revision: string;
-			readonly articleId: string;
-			readonly sourceArticleRevision: string;
-	  }
-	| { readonly ok: false; readonly url?: string; readonly reason: string }
-> {
-	const resolved = resolvePublicTranslationVerifyUrl({
-		publicBaseUrl: input.publicBaseUrl,
-		articleId: input.articleId,
-		targetLocale: input.targetLocale,
-		allowHosts: input.policy?.allowHosts,
-		site: input.site,
-	});
-	if (!resolved.ok) return resolved;
-	const fetched = await fetchAnonymousPublicArticle(resolved.url, {
-		fetch: input.fetch,
-		policy: input.policy,
-		site: input.site,
-	});
-	if (!fetched.ok || !fetched.json) {
-		return { ok: false, url: resolved.url, reason: fetched.reason ?? "public_get_failed" };
-	}
-	const assessed = assessPublicArticleTranslation({
-		json: fetched.json,
-		articleId: input.articleId,
-		targetLocale: input.targetLocale,
-		sourceLocale: input.sourceLocale,
-		revision: input.revision,
-		sourceArticleRevision: input.sourceArticleRevision,
-		site: input.site,
-		canonicalOrigin: input.site?.canonicalOrigin,
-		articleHtmlPath: input.site?.articleHtmlPath,
-	});
-	if (!assessed.ok) return { ok: false, url: resolved.url, reason: assessed.reason };
-	return {
-		ok: true,
-		url: resolved.url,
-		locale: assessed.locale,
-		revision: assessed.revision,
-		articleId: assessed.articleId,
-		sourceArticleRevision: assessed.sourceArticleRevision,
-	};
-}
-
 export function approvalMatchesRequest(req: OperationRequest): boolean {
 	const validated = validateApprovalBinding(req.approval);
 	if (!validated.ok) return false;
@@ -1736,38 +1572,6 @@ export function classifyOperationError(
 	if (!lookup.implemented) return "unsupported";
 	if (opts?.subjectAllowed === false) return "forbidden";
 	return null;
-}
-
-export async function pollUntilTerminal(
-	transport: Pick<ProjectMachineTransport, "poll">,
-	operationId: string,
-	opts?: { timeoutMs?: number; intervalMs?: number; now?: () => number; sleep?: (ms: number) => Promise<void> },
-): Promise<ClientPollOutcome> {
-	const timeoutMs = opts?.timeoutMs ?? 5_000;
-	const intervalMs = opts?.intervalMs ?? 25;
-	const now = opts?.now ?? Date.now;
-	const sleep = opts?.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
-	const deadline = now() + timeoutMs;
-	let lastReceipt: OperationReceipt | undefined;
-	while (now() < deadline) {
-		const polled = await transport.poll(operationId);
-		if ("error" in polled) {
-			await sleep(intervalMs);
-			continue;
-		}
-		lastReceipt = polled;
-		if (isTerminalReceipt(polled.status)) {
-			return { kind: "terminal", receipt: polled };
-		}
-		await sleep(intervalMs);
-	}
-	return {
-		kind: "unknown",
-		reason: "client_stopped_waiting",
-		operationId,
-		lastReceipt,
-		message: CLIENT_POLL_TIMEOUT_MESSAGE,
-	};
 }
 
 export class OperationStatusLedger {

@@ -6,7 +6,7 @@ on:
   pull_request:
 
 # This package has no private github: dependencies of its own.
-# Consumers that pin github:HiAi-gg/project-machine-contract need a token
+# Consumers that pin github:HiAi-gg/hiai-sdk need a token
 # in *their* CI; do not copy that proxy into this library.
 # This workflow never push/tags. Owner-only remote steps: docs/RELEASE.md.
 
