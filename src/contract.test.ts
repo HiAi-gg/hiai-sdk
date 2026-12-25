@@ -60,7 +60,7 @@ import {
 // Explicit test opt-in. Stores built below trust the public fixture secret only because of this line.
 process.env[APPROVAL_TRUST_MODE_ENV] = "fixture";
 
-const crocoCaps = fixtures.cases.find((c) => c.id === "discover.croco.read-only")
+const studioCaps = fixtures.cases.find((c) => c.id === "discover.studio.read-only")
 	?.projectCapabilities as ProjectCapabilities;
 
 const websCaps = fixtures.cases.find((c) => c.id === "discover.webs.editorial-example")
@@ -90,7 +90,7 @@ describe("project machine contract 0.1.0", () => {
 		expect(isDraftContractVersion(schemaVersion)).toBe(false);
 		expect(isDraftContractVersion(DRAFT_CONTRACT_VERSION)).toBe(true);
 		expect(isDraftContractVersion(UNRATIFIED_RELEASE_VERSION)).toBe(true);
-		expect(crocoCaps.contractVersion).toBe("0.1.0");
+		expect(studioCaps.contractVersion).toBe("0.1.0");
 		expect(websCaps.contractVersion).toBe("0.1.0");
 	});
 
@@ -105,7 +105,7 @@ describe("project machine contract 0.1.0", () => {
 		expect(FORBIDDEN_SHARED_DISCOVER_PATH).toBe("/api/capabilities");
 		expect(fixtures.paths.discover).toBe(PROJECT_CAPABILITIES_PATH);
 		expect(ADMIN_BFF_CAPABILITIES_PATH_TEMPLATE).toBe("/api/platform/projects/:projectId/capabilities");
-		expect(adminBffCapabilitiesPath("croco")).toBe("/api/platform/projects/croco/capabilities");
+		expect(adminBffCapabilitiesPath("studio")).toBe("/api/platform/projects/studio/capabilities");
 	});
 
 	test("A2 revision is opaque string, never number on the wire", () => {
@@ -149,7 +149,7 @@ describe("project machine contract 0.1.0", () => {
 		expect(isM1Operation("forms.submit")).toBe(false);
 		expect(NEXT_MILESTONE_OPERATION_IDS).toContain("forms.submit");
 		expect(M1_OPERATION_IDS).not.toContain("forms.submit");
-		expect(crocoCaps.operations.some((op) => op.id === "forms.submit")).toBe(false);
+		expect(studioCaps.operations.some((op) => op.id === "forms.submit")).toBe(false);
 		expect(websCaps.operations.some((op) => op.id === "forms.submit")).toBe(false);
 	});
 
@@ -233,10 +233,10 @@ describe("project machine contract 0.1.0", () => {
 		expect(isRejected(unavailable)).toBe(true);
 		if (isRejected(unavailable)) expect(unavailable.error.code).toBe("unavailable");
 
-		const croco = new InMemoryOperationStore(crocoCaps);
-		const unsupported = croco.accept({
+		const studio = new InMemoryOperationStore(studioCaps);
+		const unsupported = studio.accept({
 			operation: "comments.create",
-			projectId: "croco",
+			projectId: "studio",
 			environment: "dev",
 			resource: { type: "article", id: "hiai-observe" },
 			revision: "rev-fixture-1",
@@ -335,7 +335,7 @@ describe("project machine contract 0.1.0", () => {
 
 	test("12. wrong projectId is forbidden, not a second error taxonomy", () => {
 		const store = new InMemoryOperationStore(websCaps);
-		const result = store.accept(updateArticle({ projectId: "croco", idempotencyKey: "wrong-project-1" }));
+		const result = store.accept(updateArticle({ projectId: "studio", idempotencyKey: "wrong-project-1" }));
 		expect(isRejected(result)).toBe(true);
 		if (isRejected(result)) {
 			expect(result.http).toBe(403);
@@ -486,7 +486,7 @@ describe("project machine contract 0.1.0", () => {
 		const secrets = approvalProofSecretsFromEnv(service);
 		expect(isAuthenticApproval({ ...serviceSigned, action: "articles.unpublish" }, secrets)).toBe(false);
 		expect(isAuthenticApproval({ ...serviceSigned, revision: "rev-99" }, secrets)).toBe(false);
-		expect(isAuthenticApproval({ ...serviceSigned, projectId: "croco" }, secrets)).toBe(false);
+		expect(isAuthenticApproval({ ...serviceSigned, projectId: "studio" }, secrets)).toBe(false);
 	});
 
 	test("service-mode store refuses fixture proofs; accepts the configured service secret", () => {
@@ -543,8 +543,8 @@ describe("project machine contract 0.1.0", () => {
 	});
 });
 
-const HTML_ORIGIN = "https://thecupof.com";
-const HTML_BASE = "http://192.168.1.111/tourlark";
+const HTML_ORIGIN = "https://site.example.com";
+const HTML_BASE = "http://127.0.0.1/app";
 const HTML_ID = "gyokuro";
 const HTML_TARGET = "ru";
 const HTML_SOURCE = "en";
@@ -691,8 +691,8 @@ describe("trusted article HTML canonical prefix", () => {
 			"//evil.example/news",
 			"https://evil.example/news",
 			"http://evil.example/articles",
-			"https://thecupof.com/news",
-			"http://192.168.1.111/news",
+			"https://site.example.com/news",
+			"http://127.0.0.1/news",
 			"/news?lang=ru",
 			"/news#top",
 			"/news/../guide",

@@ -49,15 +49,15 @@ export type MockProjectMachine = ProjectMachineTransport & {
 	runAccepted(operationId: string): OperationReceipt;
 };
 
-export function crocoDiscoverCapabilities(overrides: Partial<ProjectCapabilities> = {}): ProjectCapabilities {
+export function studioDiscoverCapabilities(overrides: Partial<ProjectCapabilities> = {}): ProjectCapabilities {
 	return {
-		projectId: "croco",
+		projectId: "studio",
 		contractVersion: PROJECT_MACHINE_CONTRACT_VERSION,
 		environment: "dev",
 		availability: "up",
 		mock: false,
 		languages: ["en"],
-		publicUrl: "https://croco.team",
+		publicUrl: "https://studio.example.com",
 		operations: [
 			{ id: "capabilities.discover", implemented: true },
 			{ id: "articles.list", implemented: true },
@@ -84,7 +84,7 @@ export function websWriteCapabilities(overrides: Partial<ProjectCapabilities> = 
 			sourceLocales: ["en"],
 			targetLocales: ["ru", "pt", "es"],
 		},
-		publicUrl: "http://webs-cool.localhost/webs_cool",
+		publicUrl: "http://portal.localhost/portal",
 		operations: [
 			{ id: "capabilities.discover", implemented: true },
 			{ id: "articles.list", implemented: true },

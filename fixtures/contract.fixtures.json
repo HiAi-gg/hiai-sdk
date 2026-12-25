@@ -1,6 +1,6 @@
 {
   "contractVersion": "0.1.0",
-  "packageVersion": "0.2.0",
+  "packageVersion": "1.0.0",
   "package": "@hiai-gg/project-machine-contract",
   "note": "Shared fixtures for CONTRACT_TESTED. No secrets. MOCK ≠ production health. forms.submit is next-milestone, not M1.",
   "paths": {
@@ -12,16 +12,16 @@
   },
   "cases": [
     {
-      "id": "discover.croco.read-only",
+      "id": "discover.studio.read-only",
       "title": "Croco exposes article/page read; no article write; forms.submit not in M1",
       "projectCapabilities": {
-        "projectId": "croco",
+        "projectId": "studio",
         "contractVersion": "0.1.0",
         "environment": "dev",
         "availability": "up",
         "mock": false,
         "languages": ["en"],
-        "publicUrl": "https://croco.team",
+        "publicUrl": "https://studio.example.com",
         "operations": [
           { "id": "capabilities.discover", "implemented": true },
           { "id": "articles.list", "implemented": true },
@@ -44,7 +44,7 @@
         "availability": "up",
         "mock": false,
         "languages": ["en"],
-        "publicUrl": "http://webs-cool.localhost/webs_cool",
+        "publicUrl": "http://portal.localhost/portal",
         "operations": [
           { "id": "capabilities.discover", "implemented": true },
           { "id": "articles.list", "implemented": true },
@@ -113,11 +113,11 @@
       }
     },
     {
-      "id": "error.unsupported.comments-on-croco",
+      "id": "error.unsupported.comments-on-studio",
       "title": "Comments are not implemented on Croco",
       "request": {
         "operation": "comments.create",
-        "projectId": "croco",
+        "projectId": "studio",
         "environment": "dev",
         "resource": { "type": "article", "id": "hiai-observe" },
         "revision": "rev-fixture-1",
@@ -254,7 +254,7 @@
       "id": "mock.admin-discover",
       "title": "Admin typed mock is MOCK, not LIVE production",
       "projectCapabilities": {
-        "projectId": "croco",
+        "projectId": "studio",
         "contractVersion": "0.1.0",
         "environment": "production",
         "availability": "unknown",

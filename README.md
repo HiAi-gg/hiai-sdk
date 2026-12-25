@@ -21,16 +21,16 @@ The SDK source is based on GitHub main `9608394319014f5712bbbe9febd68542f6e3ef54
 
 ### Public verification migration
 
-`DEFAULT_PUBLIC_VERIFY_HOSTS` stays the fail-closed list: `127.0.0.1`, `localhost`, `192.168.1.111`, `webs.cool`, `croco.team`. Do not add project domains to that list.
+`DEFAULT_PUBLIC_VERIFY_HOSTS` stays the fail-closed list: `127.0.0.1`, `localhost`, `127.0.0.1`, `example.com`, `studio.example.com`. Do not add project domains to that list.
 
-`resolvePublicVerifyUrl` joins a root-absolute path under the base URL's directory. `/articles/id?lang=ru` on `http://192.168.1.111/tourlark` is `http://192.168.1.111/tourlark/articles/id?lang=ru`. An origin with no path is unchanged.
+`resolvePublicVerifyUrl` joins a root-absolute path under the base URL's directory. `/articles/id?lang=ru` on `http://127.0.0.1/app` is `http://127.0.0.1/app/articles/id?lang=ru`. An origin with no path is unchanged.
 
 Callers on any other host pass that site's canonical origin. `site` replaces the default allowlist for the call:
 
 ```ts
 await verifyPublicArticleTranslation({
   site: {
-    canonicalOrigin, // "https://thecupof.com" or "http://192.168.1.111/tourlark"
+    canonicalOrigin, // "https://site.example.com" or "http://127.0.0.1/app"
     allowHosts: ["www.example.com"], // optional exact hosts; no wildcards or loopback extras
   },
   articleId,

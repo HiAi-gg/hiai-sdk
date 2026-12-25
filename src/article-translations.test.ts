@@ -15,7 +15,7 @@ import {
 	assessPublicArticleTranslation,
 	canonicalizeArticleLocale,
 	createMockProjectMachine,
-	crocoDiscoverCapabilities,
+	studioDiscoverCapabilities,
 	fixtureApproval,
 	isArticleTranslationOperation,
 	isM1Operation,
@@ -159,10 +159,10 @@ describe("article translation operations", () => {
 			"revision",
 			"decidedAt",
 		]);
-		const croco = fixtures.cases.find((c) => c.id === "discover.croco.read-only");
+		const studio = fixtures.cases.find((c) => c.id === "discover.studio.read-only");
 		const webs = fixtures.cases.find((c) => c.id === "discover.webs.editorial-example");
 		expect(
-			croco?.projectCapabilities?.operations.some((op) => String(op.id).startsWith("articles.translations.")),
+			studio?.projectCapabilities?.operations.some((op) => String(op.id).startsWith("articles.translations.")),
 		).toBe(false);
 		expect("articleTranslations" in (webs?.projectCapabilities ?? {})).toBe(false);
 		const added = fixtures.cases.find((c) => c.id === "discover.webs.article-translations");
@@ -521,13 +521,13 @@ describe("article translation operations", () => {
 		expect(isRejected(wrongType)).toBe(true);
 		if (isRejected(wrongType)) expect(wrongType.error.code).toBe("invalid_input");
 
-		const croco = new InMemoryOperationStore(crocoDiscoverCapabilities());
-		croco.setApprovalProofSecrets([FIXTURE_APPROVAL_PROOF_SECRET]);
-		const unsupported = croco.accept(
+		const studio = new InMemoryOperationStore(studioDiscoverCapabilities());
+		studio.setApprovalProofSecrets([FIXTURE_APPROVAL_PROOF_SECRET]);
+		const unsupported = studio.accept(
 			bind(
 				translationRequest("articles.translations.draft", {
-					projectId: "croco",
-					idempotencyKey: "croco-tr",
+					projectId: "studio",
+					idempotencyKey: "studio-tr",
 				}),
 			),
 		);

@@ -35,7 +35,7 @@
 
 export const PACKAGE_NAME = "@hiai-gg/hiai-sdk" as const;
 /** npm/git package version. Not the wire/schema version services negotiate. */
-export const PACKAGE_VERSION = "0.2.0" as const;
+export const PACKAGE_VERSION = "1.0.0" as const;
 export const schemaVersion = "0.1.0" as const;
 export const PROJECT_MACHINE_CONTRACT_VERSION = schemaVersion;
 export const DRAFT_CONTRACT_VERSION = "0.1.0-draft" as const;
@@ -70,7 +70,7 @@ export function classifyContractPin(spec: string): ContractPinKind {
 	if (ref === "main" || ref === "master" || ref === "HEAD" || ref.startsWith("heads/")) {
 		return "forbidden-float";
 	}
-	if (/^v\d+\.\d+\.\d+$/.test(ref)) return "release-tag";
+	if (/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(ref)) return "release-tag";
 	if (/^[0-9a-f]{7,40}$/i.test(ref)) return "immutable-sha";
 	return "forbidden-float";
 }
@@ -929,9 +929,7 @@ export function approvalFreshness(
 export const DEFAULT_PUBLIC_VERIFY_HOSTS = [
 	"127.0.0.1",
 	"localhost",
-	"192.168.1.111",
-	"webs.cool",
-	"croco.team",
+
 ] as const;
 
 export type PublicVerifyPolicy = {
@@ -949,7 +947,7 @@ export const DEFAULT_PUBLIC_VERIFY_POLICY: PublicVerifyPolicy = {
 /**
  * Trusted fetch origin for one site. The contract does not embed project domains.
  * `canonicalOrigin` is an absolute http(s) origin plus an optional deployment base path
- * (`https://thecupof.com`, `http://192.168.1.111/tourlark`). `allowHosts` adds exact
+ * (`https://site.example.com`, `http://127.0.0.1/app`). `allowHosts` adds exact
  * hostnames only; it is not unioned with DEFAULT_PUBLIC_VERIFY_HOSTS.
  * `articleHtmlPath` is the local prefix for the final source and target HTML canonical.
  * Omitted means `/articles`. It does not change the anonymous JSON proof path.
@@ -1145,7 +1143,7 @@ function sameSiteRoot(a: ParsedPublicVerifySite, b: ParsedPublicVerifySite): boo
 
 /**
  * Joins `publicUrl` onto `publicBaseUrl`'s directory. A root-absolute article path keeps a
- * deployment base path: `/articles/x` on `https://host/tourlark` is `https://host/tourlark/articles/x`.
+ * deployment base path: `/articles/x` on `https://host/app` is `https://host/app/articles/x`.
  * An origin-only base stays at the host root. Absolute http(s) URLs are returned for the allowlist
  * to accept or reject; other schemes and protocol-relative URLs are rejected.
  */
