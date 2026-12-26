@@ -1,3 +1,5 @@
+import { adaptLegacySiteId } from './bindings';
+
 export const SITES_API_PREFIX = '/api/v1/sites' as const;
 export const HOMEPAGE_BLOCKS_API_PREFIX = '/api/v1/homepage-blocks' as const;
 export const ARTICLES_API_PREFIX = '/api/v1/articles' as const;
@@ -5,7 +7,8 @@ export const SITE_CONTENT_API_PREFIX = '/api/v1/site-content' as const;
 export const TRANSLATIONS_API_PREFIX = '/api/v1/translations' as const;
 
 export interface SiteSummary {
-  id: number;
+  /** Canonical string siteId (UUID, leading-zero string like `"007"`, or stringified legacy numeric ID). */
+  id: string;
   slug: string;
   path?: string;
   name: string;
@@ -18,6 +21,18 @@ export interface SiteSummary {
     availableLanguages?: string[];
   };
   config?: Record<string, unknown>;
+}
+
+/** Legacy shape still accepted via `adaptLegacySiteSummary` for numeric-ID `/api/v1/sites` backends. */
+export interface LegacySiteSummary extends Omit<SiteSummary, 'id'> {
+  id: number | string;
+}
+
+export function adaptLegacySiteSummary(raw: LegacySiteSummary): SiteSummary {
+  return {
+    ...raw,
+    id: adaptLegacySiteId(raw.id),
+  };
 }
 
 export interface HomepageBlock {

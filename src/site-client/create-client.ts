@@ -227,7 +227,7 @@ export function createWebsClient(opts: CreateWebsClientOptions) {
       get(slug = opts.siteSlug) {
         return getSite(slug, formsOpts);
       },
-      homepage(siteId: number, lang?: string) {
+      homepage(siteId: number | string, lang?: string) {
         return listHomepageBlocks(siteId, { ...formsOpts, lang });
       },
       pages: {

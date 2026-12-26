@@ -28,9 +28,26 @@ export {
 export { createSiteAuth, type CreateSiteAuthOptions, type SiteAuthSchema } from './auth-site';
 export {
   ADMIN_WEBS_INTEGRATION_PREFIX,
+  WEBS_SERVICE_TOKEN_ISSUER,
+  WEBS_SERVICE_TOKEN_AUDIENCE,
+  WEBS_SERVICE_TOKEN_MAX_TTL_SECONDS,
+  WEBS_SERVICE_SCOPES,
+  signWebsServiceToken,
   createAdminIntegrationClient,
+  type WebsServiceScope,
+  type SignWebsServiceTokenOptions,
   type AdminIntegrationClient,
   type AdminIntegrationClientOptions,
   type GetCatalogInput,
   type GetCatalogResult,
 } from './admin-client';
+export {
+  CRM_SQL_FILENAME,
+  crmEvents,
+  enqueueCrm,
+  enqueueTourRequest,
+  type CrmFormEventType,
+  type CrmFormEvent,
+  type CrmSqlExecutor,
+  type EnqueueTourRequestInput,
+} from './crm';

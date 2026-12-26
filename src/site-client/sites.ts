@@ -4,14 +4,17 @@ import {
   SITE_CONTENT_API_PREFIX,
   SITES_API_PREFIX,
   TRANSLATIONS_API_PREFIX,
+  adaptLegacySiteSummary,
   type ArticleCard,
   type ArticlesListResult,
   type CustomPage,
   type HomepageBlock,
+  type LegacySiteSummary,
   type SiteCopyResult,
   type SitePageIndexItem,
   type SiteSummary,
 } from '../contracts/sites';
+import { adaptLegacySiteId } from '../contracts/bindings';
 import { normalizeBase, type FetchImpl } from './http';
 
 export interface SitesFetchOptions {
@@ -27,21 +30,23 @@ export async function getSite(slug: string, opts: SitesFetchOptions): Promise<Si
   try {
     const res = await f(opts)(`${normalizeBase(opts.apiBase)}${SITES_API_PREFIX}/${encodeURIComponent(slug)}`);
     if (!res.ok) return null;
-    const data = (await res.json()) as { site?: SiteSummary } & SiteSummary;
-    return data.site || data;
+    const data = (await res.json()) as { site?: LegacySiteSummary } & LegacySiteSummary;
+    const raw = data.site || data;
+    return raw && raw.id !== undefined ? adaptLegacySiteSummary(raw) : (raw as SiteSummary);
   } catch {
     return null;
   }
 }
 
 export async function listHomepageBlocks(
-  siteId: number,
+  siteId: number | string,
   opts: SitesFetchOptions & { lang?: string },
 ): Promise<HomepageBlock[]> {
   try {
+    const idStr = adaptLegacySiteId(siteId);
     const lang = opts.lang || 'en';
     const res = await f(opts)(
-      `${normalizeBase(opts.apiBase)}${HOMEPAGE_BLOCKS_API_PREFIX}/site/${siteId}?lang=${encodeURIComponent(lang)}`,
+      `${normalizeBase(opts.apiBase)}${HOMEPAGE_BLOCKS_API_PREFIX}/site/${encodeURIComponent(idStr)}?lang=${encodeURIComponent(lang)}`,
     );
     if (!res.ok) return [];
     const data = (await res.json()) as { blocks?: HomepageBlock[] };

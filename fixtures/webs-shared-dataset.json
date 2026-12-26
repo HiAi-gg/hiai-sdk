@@ -143,11 +143,11 @@
   "tourReceipts": {
     "tour_evt_20261226_dup001": {
       "eventId": "tour_evt_20261226_dup001",
-      "accepted": true,
-      "status": "delivered",
-      "receivedAt": "2026-12-26T12:10:00.000Z",
-      "deliveredAt": "2026-12-26T12:10:02.000Z",
-      "receiptRef": "RCPT-2026-0001"
+      "kind": "tour_requested",
+      "status": "accepted",
+      "reason": null,
+      "occurredAt": "2026-12-26T12:10:00.000Z",
+      "receivedAt": "2026-12-26T12:10:02.000Z"
     }
   },
   "discover": [

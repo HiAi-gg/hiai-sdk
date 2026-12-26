@@ -7,14 +7,17 @@
  * - Offer redirect requests carry `offerId` only (server resolves destination URL)
  */
 import { z } from 'zod';
+import { SdkError } from './errors';
 
 export const STOREFRONT_CONTRACT_VERSION = 'webs-store/1' as const;
 
 export const STOREFRONT_MARKETS = ['eu', 'gb', 'ca', 'us', 'br'] as const;
-export const StorefrontMarketSchema = z.enum(STOREFRONT_MARKETS);
-export type StorefrontMarket = z.infer<typeof StorefrontMarketSchema>;
+/** Accepts any lowercase 2..8-char market code matching HiAi Admin `marketCode`. */
+export const StorefrontMarketSchema = z.string().regex(/^[a-z]{2,8}$/, 'Invalid market code');
+export type StorefrontMarket = string;
+export type KnownStorefrontMarket = (typeof STOREFRONT_MARKETS)[number];
 
-export const STOREFRONT_MARKET_DEFAULT_CURRENCIES: Record<StorefrontMarket, string> = {
+export const STOREFRONT_MARKET_DEFAULT_CURRENCIES: Record<KnownStorefrontMarket, string> = {
 	eu: 'EUR',
 	gb: 'GBP',
 	ca: 'CAD',
@@ -22,12 +25,30 @@ export const STOREFRONT_MARKET_DEFAULT_CURRENCIES: Record<StorefrontMarket, stri
 	br: 'BRL',
 };
 
-/** Adapts legacy `EU` / `US` region codes into decoupled storefront market IDs. */
+/**
+ * Strictly validates a storefront market code.
+ * Throws `SdkError('validation', 'VALIDATION_FAILED')` on unknown/invalid input —
+ * NEVER silently falls back to `'eu'`.
+ */
+export function parseStorefrontMarket(raw: string | null | undefined): StorefrontMarket {
+	const v = String(raw ?? '').trim().toLowerCase();
+	if (!v || !/^[a-z]{2,8}$/.test(v)) {
+		throw new SdkError({
+			code: 'validation',
+			apiCode: 'VALIDATION_FAILED',
+			status: 422,
+			message: `Invalid or missing storefront market code: ${String(raw ?? '')}`,
+			issues: [{ path: 'market', message: 'Expected lowercase 2-8 letter market code (e.g. eu, gb, ca, us, br)' }],
+		});
+	}
+	return v;
+}
+
+/** Adapts legacy `EU` / `US` / `UK` region codes into storefront market IDs; throws on unknown codes. */
 export function adaptLegacyRegionToMarket(region: string | null | undefined): StorefrontMarket {
 	const v = String(region ?? '').trim().toLowerCase();
-	if (v === 'eu' || v === 'gb' || v === 'ca' || v === 'us' || v === 'br') return v;
 	if (v === 'uk') return 'gb';
-	return 'eu';
+	return parseStorefrontMarket(v);
 }
 
 export const MinorMoneySchema = z.object({
@@ -97,11 +118,13 @@ export const StorefrontVariantSchema = z.object({
 
 export type StorefrontVariant = z.infer<typeof StorefrontVariantSchema>;
 
-export const StorefrontLocalizedContentSchema = z.object({
-	title: z.string().min(1),
-	subtitle: z.string().optional(),
-	description: z.string().optional(),
-});
+export const StorefrontLocalizedContentSchema = z
+	.object({
+		title: z.string().min(1).optional(),
+		subtitle: z.string().optional(),
+		description: z.string().optional(),
+	})
+	.passthrough();
 
 export type StorefrontLocalizedContent = z.infer<typeof StorefrontLocalizedContentSchema>;
 
@@ -109,7 +132,7 @@ export const StorefrontProductSchema = z.object({
 	id: z.string().min(1),
 	code: z.string().min(1),
 	slug: z.string().min(1),
-	images: z.array(StorefrontMediaSchema).default([]),
+	images: z.array(z.union([z.string().min(1), StorefrontMediaSchema])).default([]),
 	categories: z.array(z.object({ slug: z.string().min(1), name: z.string().min(1) })).default([]),
 	variants: z.array(StorefrontVariantSchema).default([]),
 	content: z.record(z.string(), StorefrontLocalizedContentSchema),
@@ -124,7 +147,7 @@ export const StorefrontCollectionItemSchema = z.object({
 	productId: z.string().min(1),
 	productCode: z.string().min(1),
 	variantId: z.string().nullable(),
-	hotspot: HotspotCoordsSchema,
+	hotspot: HotspotCoordsSchema.nullable(),
 	note: z.record(z.string(), z.string()).optional(),
 });
 
@@ -134,7 +157,7 @@ export const StorefrontCollectionSchema = z.object({
 	id: z.string().min(1),
 	slug: z.string().min(1),
 	code: z.string().min(1),
-	image: StorefrontMediaSchema,
+	image: StorefrontMediaSchema.nullable(),
 	hotspotsVerifiedVersion: z.number().int().positive().optional(),
 	content: z.record(z.string(), StorefrontLocalizedContentSchema),
 	pinned: z.boolean().default(false),
@@ -147,13 +170,25 @@ export const StorefrontCatalogSnapshotSchema = z.object({
 	contract: z.literal(STOREFRONT_CONTRACT_VERSION),
 	storeId: z.string().min(1),
 	market: StorefrontMarketSchema,
-	revision: z.number().int().nonnegative(),
-	publishedAt: z.string().min(1),
+	revision: z.union([z.number().int().nonnegative(), z.literal('draft')]),
+	publishedAt: z.string().nullable(),
 	products: z.array(StorefrontProductSchema),
 	collections: z.array(StorefrontCollectionSchema),
 });
 
 export type StorefrontCatalogSnapshot = z.infer<typeof StorefrontCatalogSnapshotSchema>;
+
+/** Exact receipt shape returned by `GET /api/integrations/webs/v1/bindings/:id/requests/:eventId` (zero PII). */
+export const AdminRequestReceiptSchema = z.object({
+	eventId: z.string().min(1),
+	kind: z.string().min(1),
+	status: z.enum(['accepted', 'quarantined']),
+	reason: z.string().nullable(),
+	occurredAt: z.string().min(1),
+	receivedAt: z.string().min(1),
+});
+
+export type AdminRequestReceipt = z.infer<typeof AdminRequestReceiptSchema>;
 
 /**
  * Strict request schema for offer redirect resolution.
@@ -185,5 +220,6 @@ export type OfferRedirectResponse = z.infer<typeof OfferRedirectResponseSchema>;
 export function collectionNeedsHotspotVerification(
 	col: Pick<StorefrontCollection, 'image' | 'hotspotsVerifiedVersion' | 'items'>,
 ): boolean {
-	return col.items.length > 0 && col.hotspotsVerifiedVersion !== col.image.version;
+	if (!col.image || col.items.length === 0) return false;
+	return col.hotspotsVerifiedVersion !== col.image.version;
 }

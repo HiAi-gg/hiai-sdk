@@ -13,6 +13,7 @@ import {
 	mergeBrandAndVisitorPrefs,
 	parseLegacyThemePrefsSafe,
 	parseListQuery,
+	parseStorefrontMarket,
 	redactSensitive,
 	sanitizeDomainVerification,
 	sanitizeDuplicatedSiteConfig,
@@ -27,7 +28,7 @@ import {
 } from './index';
 import { createHttpClient } from '../site-client/http';
 import { createWebsClient } from '../site-client/create-client';
-import { createAdminIntegrationClient } from '../site-server/admin-client';
+import { createAdminIntegrationClient, signWebsServiceToken } from '../site-server/admin-client';
 import { WEBS_SHARED_DATASET, createMockWebsFetch } from '../mock-webs';
 
 describe('errors & redaction', () => {
@@ -200,12 +201,17 @@ describe('prefs sync & validation', () => {
 });
 
 describe('storefront webs-store/1', () => {
-	test('distinguishes null unknown price from 0 free and handles markets', () => {
+	test('distinguishes null unknown price from 0 free and handles markets strictly', () => {
 		expect(formatMinorMoney(null)).toBe('Price unavailable');
 		expect(formatMinorMoney({ amountMinor: 0, currency: 'EUR' })).toBe('Free');
 		expect(formatMinorMoney({ amountMinor: 6800, currency: 'EUR' }, 'en-IE')).toContain('68');
 		expect(adaptLegacyRegionToMarket('US')).toBe('us');
 		expect(adaptLegacyRegionToMarket('UK')).toBe('gb');
+		expect(parseStorefrontMarket('br')).toBe('br');
+		expect(parseStorefrontMarket('jp')).toBe('jp');
+		expect(() => parseStorefrontMarket('invalid-market!')).toThrow(SdkError);
+		expect(() => parseStorefrontMarket('')).toThrow(SdkError);
+		expect(() => adaptLegacyRegionToMarket('99')).toThrow(SdkError);
 	});
 
 	test('detects hotspot verification needed after image version bump', () => {
@@ -285,11 +291,37 @@ describe('clients & mock webs adapter', () => {
 		await expect(http.request('/api/sites/007', { signal: ac.signal })).rejects.toThrow(SdkError);
 	});
 
-	test('admin client supports ETag 304, 410 OFFER_DISABLED, and receipts', async () => {
+	test('admin client supports HS256 token signer (<=60s), ETag 304, 410 OFFER_DISABLED, and Admin receipts', async () => {
+		const token = signWebsServiceToken({
+			secret: 'fixture-signing-key-0123456789abcdef',
+			siteId: '007',
+			scope: ['webs:bindings', 'webs:catalog', 'webs:requests'],
+			actor: 'user-1',
+			ttlSeconds: 60,
+			nowSeconds: 1700000000,
+		});
+		const claims = JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8'));
+		expect(claims.iss).toBe('urn:webs:api');
+		expect(claims.aud).toBe('urn:hiai:admin');
+		expect(claims.exp - claims.iat).toBe(60);
+		expect(claims.siteId).toBe('007');
+		expect(() =>
+			signWebsServiceToken({
+				secret: 'fixture-signing-key-0123456789abcdef',
+				siteId: '007',
+				scope: ['webs:catalog'],
+				ttlSeconds: 61,
+			}),
+		).toThrow(SdkError);
+
 		const mockFetch = createMockWebsFetch();
 		const admin = createAdminIntegrationClient({
 			apiBase: 'https://admin.example.com',
-			getAuthToken: () => 'test-short-lived-jwt',
+			tokenSigner: {
+				secret: 'fixture-signing-key-0123456789abcdef',
+				siteId: '007',
+				scope: ['webs:bindings', 'webs:catalog', 'webs:requests'],
+			},
 			fetch: mockFetch,
 		});
 
@@ -313,7 +345,8 @@ describe('clients & mock webs adapter', () => {
 			bindingId: 'bind-atelier-007',
 			eventId: WEBS_SHARED_DATASET.duplicateTourEventId,
 		});
-		expect(receipt.status).toBe('delivered');
+		expect(receipt.status).toBe('accepted');
+		expect(receipt.kind).toBe('tour_requested');
 
 		const webs = createWebsClient({
 			apiBase: 'https://api.example.com',

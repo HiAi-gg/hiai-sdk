@@ -1,10 +1,11 @@
 /**
  * Server-only Admin integration client for the `webs-store/1` contract
  * (`/api/integrations/webs/v1`).
- * NEVER import this module into browser bundles — it signs/uses short-lived
- * server-to-server bearer tokens and handles binding, catalog, offer resolution,
- * and privacy-safe tour request receipts.
+ * NEVER import this module into browser bundles — it signs short-lived HS256
+ * service tokens (`<= 60s`) and handles bindings, catalog (`ETag`/`304`),
+ * offer resolution (`410 OFFER_DISABLED`), and PII-free request receipts.
  */
+import { createHmac, randomUUID } from 'node:crypto';
 import {
 	BindingLifecycleRequestSchema,
 	CreateBindingRequestSchema,
@@ -13,23 +14,92 @@ import {
 	type SiteBinding,
 } from '../contracts/bindings';
 import {
+	AdminRequestReceiptSchema,
 	OfferRedirectRequestSchema,
 	OfferRedirectResponseSchema,
 	StorefrontCatalogSnapshotSchema,
+	parseStorefrontMarket,
+	type AdminRequestReceipt,
 	type OfferRedirectResponse,
 	type StorefrontCatalogSnapshot,
 	type StorefrontMarket,
 } from '../contracts/storefront';
-import { TourInquiryReceiptSchema, type TourInquiryReceipt } from '../contracts/travel';
 import { SdkError, mapHttpStatusToErrorCode } from '../contracts/errors';
 import { createHttpClient, type FetchImpl } from '../site-client/http';
 
 export const ADMIN_WEBS_INTEGRATION_PREFIX = '/api/integrations/webs/v1' as const;
+export const WEBS_SERVICE_TOKEN_ISSUER = 'urn:webs:api' as const;
+export const WEBS_SERVICE_TOKEN_AUDIENCE = 'urn:hiai:admin' as const;
+export const WEBS_SERVICE_TOKEN_MAX_TTL_SECONDS = 60 as const;
+
+export const WEBS_SERVICE_SCOPES = ['webs:bindings', 'webs:catalog', 'webs:requests', 'webs:store'] as const;
+export type WebsServiceScope = (typeof WEBS_SERVICE_SCOPES)[number];
+
+export interface SignWebsServiceTokenOptions {
+	secret: string;
+	siteId: string;
+	scope: ReadonlyArray<WebsServiceScope>;
+	actor?: string;
+	ttlSeconds?: number;
+	jti?: string;
+	nowSeconds?: number;
+}
+
+/**
+ * Signs a short-lived HS256 service-to-service JWT matching `hiai-admin/docs/WEBS.md`:
+ * `iss: "urn:webs:api"`, `aud: "urn:hiai:admin"`, whole-second `iat`/`exp` (`exp - iat <= 60`),
+ * unique `jti`, `scope[]`, `siteId` (string), and optional `actor`.
+ */
+export function signWebsServiceToken(opts: SignWebsServiceTokenOptions): string {
+	if (!opts.secret || opts.secret.length < 16) {
+		throw new SdkError({
+			code: 'validation',
+			apiCode: 'VALIDATION_FAILED',
+			message: 'Service signing secret must be at least 16 characters',
+			retryable: false,
+		});
+	}
+	if (!opts.siteId || !opts.siteId.trim()) {
+		throw new SdkError({
+			code: 'validation',
+			apiCode: 'VALIDATION_FAILED',
+			message: 'siteId is required to sign a webs-store/1 token',
+			retryable: false,
+		});
+	}
+	const ttl = Math.floor(opts.ttlSeconds ?? WEBS_SERVICE_TOKEN_MAX_TTL_SECONDS);
+	if (ttl < 1 || ttl > WEBS_SERVICE_TOKEN_MAX_TTL_SECONDS) {
+		throw new SdkError({
+			code: 'validation',
+			apiCode: 'VALIDATION_FAILED',
+			message: `Service token TTL must be between 1 and ${WEBS_SERVICE_TOKEN_MAX_TTL_SECONDS} seconds`,
+			retryable: false,
+		});
+	}
+	const iat = Math.floor(opts.nowSeconds ?? Date.now() / 1000);
+	const enc = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
+	const header = enc({ alg: 'HS256', typ: 'JWT' });
+	const claims: Record<string, unknown> = {
+		iss: WEBS_SERVICE_TOKEN_ISSUER,
+		aud: WEBS_SERVICE_TOKEN_AUDIENCE,
+		iat,
+		exp: iat + ttl,
+		jti: opts.jti ?? randomUUID(),
+		scope: [...opts.scope],
+		siteId: opts.siteId,
+	};
+	if (opts.actor) claims.actor = opts.actor;
+	const signingInput = `${header}.${enc(claims)}`;
+	const sig = createHmac('sha256', opts.secret).update(signingInput).digest('base64url');
+	return `${signingInput}.${sig}`;
+}
 
 export interface AdminIntegrationClientOptions {
 	apiBase: string;
 	/** Called per request to supply a short-lived server-signed Bearer token. */
-	getAuthToken: () => string | Promise<string>;
+	getAuthToken?: () => string | Promise<string>;
+	/** Alternatively supply signing parameters to auto-sign per request (HS256, <=60s). */
+	tokenSigner?: Omit<SignWebsServiceTokenOptions, 'jti' | 'nowSeconds'>;
 	fetch?: FetchImpl;
 	allowedOrigins?: ReadonlyArray<string>;
 	timeoutMs?: number;
@@ -56,7 +126,11 @@ export function createAdminIntegrationClient(opts: AdminIntegrationClientOptions
 	});
 
 	async function authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
-		const token = await opts.getAuthToken();
+		const token = opts.getAuthToken
+			? await opts.getAuthToken()
+			: opts.tokenSigner
+				? signWebsServiceToken(opts.tokenSigner)
+				: '';
 		if (!token || !token.trim()) {
 			throw new SdkError({
 				code: 'auth',
@@ -81,15 +155,15 @@ export function createAdminIntegrationClient(opts: AdminIntegrationClientOptions
 			try {
 				const body = (await res.json()) as {
 					error?: string;
-					issues?: Array<{ path?: string; message?: string; code?: string }>;
+					issues?: Array<string | { path?: string; message?: string; code?: string }>;
 				};
 				apiCode = body.error;
 				if (Array.isArray(body.issues)) {
-					issues = body.issues.map((i) => ({
-						path: String(i.path ?? ''),
-						message: String(i.message ?? ''),
-						code: i.code,
-					}));
+					issues = body.issues.map((i) =>
+						typeof i === 'string'
+							? { path: '', message: i }
+							: { path: String(i.path ?? ''), message: String(i.message ?? ''), code: i.code },
+					);
 				}
 			} catch {
 				// non-JSON
@@ -156,7 +230,8 @@ export function createAdminIntegrationClient(opts: AdminIntegrationClientOptions
 		},
 
 		async getCatalog(input: GetCatalogInput): Promise<GetCatalogResult> {
-			const params = new URLSearchParams({ market: input.market });
+			const market = parseStorefrontMarket(input.market);
+			const params = new URLSearchParams({ market });
 			if (input.revision !== undefined) params.set('revision', String(input.revision));
 			const extraHeaders: Record<string, string> = {};
 			if (input.etag) extraHeaders['If-None-Match'] = input.etag;
@@ -189,7 +264,6 @@ export function createAdminIntegrationClient(opts: AdminIntegrationClientOptions
 			input: { bindingId: string; offerId: string; country?: string },
 			signal?: AbortSignal,
 		): Promise<OfferRedirectResponse> {
-			// Strict validation guarantees caller cannot sneak a destination `url`
 			const parsed = OfferRedirectRequestSchema.safeParse(input);
 			if (!parsed.success) {
 				throw new SdkError({
@@ -211,12 +285,12 @@ export function createAdminIntegrationClient(opts: AdminIntegrationClientOptions
 		async getTourRequestReceipt(
 			input: { bindingId: string; eventId: string },
 			signal?: AbortSignal,
-		): Promise<TourInquiryReceipt> {
+		): Promise<AdminRequestReceipt> {
 			const res = await http.request(
 				`${ADMIN_WEBS_INTEGRATION_PREFIX}/bindings/${encodeURIComponent(input.bindingId)}/requests/${encodeURIComponent(input.eventId)}`,
 				{ method: 'GET', headers: await authHeaders(), signal },
 			);
-			return TourInquiryReceiptSchema.parse(await unwrapData(res));
+			return AdminRequestReceiptSchema.parse(await unwrapData(res));
 		},
 	};
 }
