@@ -8,7 +8,6 @@ on:
 # This package has no private github: dependencies of its own.
 # Consumers that pin github:HiAi-gg/hiai-sdk need a token
 # in *their* CI; do not copy that proxy into this library.
-# This workflow never push/tags. Owner-only remote steps: docs/RELEASE.md.
 
 jobs:
   check:
@@ -20,5 +19,6 @@ jobs:
         with:
           bun-version: "1.4.0"
       - run: bun install --frozen-lockfile
+      - run: bun run check:oss
       - run: bun run typecheck
       - run: bun test
