@@ -164,6 +164,14 @@ Releases publish automatically from GitHub Actions (`.github/workflows/publish.y
 
 ---
 
+## Upstream Libraries & Attributions
+
+- Runtime dependencies: **Zod** (MIT), **jose** (MIT), **Pino** (MIT), **AWS SDK v3 S3** (Apache-2.0), **Stripe** (MIT).
+- Optional peers: **Better Auth** (MIT), **Drizzle ORM** (Apache-2.0).
+- Full third-party notices and HiAi ecosystem origins (`webs-store/1`, Project Machine `0.1.0`, `crm.sql`): [NOTICE](./NOTICE).
+
+---
+
 ## Documentation & Governance
 
 - [MIGRATION.md](./MIGRATION.md) — Migrating from `@webs/sdk` (v1.8+) & `webs-store/1` error table

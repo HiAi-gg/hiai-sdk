@@ -73,6 +73,7 @@
     "COMPATIBILITY.md",
     "CHANGELOG.md",
     "SECURITY.md",
+    "NOTICE",
     "LICENSE"
   ],
   "scripts": {
