@@ -5,8 +5,9 @@ export const HIAI_THEME_STORAGE_KEY = 'hiai-theme' as const;
 export const HIAI_LANGUAGE_STORAGE_KEY = 'hiai-language' as const;
 
 export const THEME_MODES = ['light', 'dark', 'system'] as const;
-export const THEME_STYLES = ['hiai', 'glass', 'material', 'minimal', 'brutal', 'editorial'] as const;
+export const THEME_STYLES = ['hiai', 'glass', 'material', 'minimal', 'brutal', 'editorial', 'cyber', 'pop'] as const;
 export const THEME_DENSITIES = ['default', 'pop', 'broadcast'] as const;
+export const SCROLLBAR_STYLES = ['default', 'thin', 'bold', 'accent', 'hidden'] as const;
 export const FONT_PRESET_IDS = [
 	'hiai',
 	'modern',
@@ -37,6 +38,7 @@ const ThemePreferencesRawSchema = z.object({
 	font: z.enum(FONT_PRESET_IDS),
 	density: z.enum(THEME_DENSITIES),
 	emojiSet: z.enum(EMOJI_PACK_IDS),
+	scrollbar: z.enum(SCROLLBAR_STYLES).optional(),
 });
 
 export const ThemePreferencesSchema = ThemePreferencesRawSchema.extend({
@@ -46,6 +48,7 @@ export const ThemePreferencesSchema = ThemePreferencesRawSchema.extend({
 	font: z.enum(FONT_PRESET_IDS).default('hiai'),
 	density: z.enum(THEME_DENSITIES).default('default'),
 	emojiSet: z.enum(EMOJI_PACK_IDS).default('sensa'),
+	scrollbar: z.enum(SCROLLBAR_STYLES).default('default'),
 });
 
 export type ThemePreferences = z.infer<typeof ThemePreferencesSchema>;
