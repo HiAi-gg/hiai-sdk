@@ -178,8 +178,8 @@
         "name": "Costa Accounting",
         "category": "Accounting",
         "country": "PT",
-        "region": "Algarve",
-        "city": "Tavira",
+        "region": "North Coast",
+        "city": "Harbor City",
         "languages": ["en", "pt"],
         "contacts": { "phone": "+351 000 000 001", "website": "https://costa.example.com" },
         "verifiedAt": "2026-12-15",
@@ -220,9 +220,9 @@
   "tours": [
     {
       "id": "tour-coast-5d",
-      "slug": "algarve-coast-5-days",
+      "slug": "north-coast-5-days",
       "title": "Southern Coast Slow Escape",
-      "destination": "Algarve, Portugal",
+      "destination": "North Coast, Coastal Region",
       "durationDays": 5,
       "priceFrom": { "amountMinor": 89000, "currency": "EUR" },
       "priceMode": "from",

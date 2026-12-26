@@ -46,7 +46,7 @@ export interface SignWebsServiceTokenOptions {
 }
 
 /**
- * Signs a short-lived HS256 service-to-service JWT matching `hiai-admin/docs/WEBS.md`:
+ * Signs a short-lived HS256 service-to-service JWT matching the HiAi-Admin `webs-store/1` contract:
  * `iss: "urn:webs:api"`, `aud: "urn:hiai:admin"`, whole-second `iat`/`exp` (`exp - iat <= 60`),
  * unique `jti`, `scope[]`, `siteId` (string), and optional `actor`.
  */

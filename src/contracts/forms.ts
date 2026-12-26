@@ -69,7 +69,7 @@ export interface InquirySubmitPayload {
   message: string;
   /** Studio budget bands (generic ProjectInquiryForm). */
   budget?: string;
-  /** Croco / studio need select (form-inquiry projectType). */
+  /** Croco.Team / studio need select (form-inquiry projectType). */
   projectType?: string;
   consent?: string;
 }

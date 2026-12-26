@@ -14,7 +14,7 @@ describe('seo contract', () => {
 
   it('emits WebSite + Organization JSON-LD', () => {
     expect(jsonLdWebSite({ title: 'Community', canonical: 'https://community.example.com/' })['@type']).toBe('WebSite');
-    expect(jsonLdOrganization({ name: 'Claude Community Algarve', url: 'https://community.example.com', email: 'hi@community.example.com' })['@type']).toBe(
+    expect(jsonLdOrganization({ name: 'North Coast Community', url: 'https://community.example.com', email: 'hi@community.example.com' })['@type']).toBe(
       'Organization',
     );
     expect(jsonLdProduct({ name: 'Volcano', price: 41.99, currency: 'EUR', sku: 'HIR-VOLC-01' })['@type']).toBe('Product');

@@ -12,12 +12,12 @@ import {
 
 const sampleOffers: Offer[] = [
   {
-    id: 'eu-iherb',
+    id: 'eu-store',
     productId: 'p1',
-    merchantId: 'iherb-eu',
+    merchantId: 'store-eu',
     merchantName: 'iHerb EU',
     region: 'EU',
-    href: 'https://www.iherb.com',
+    href: 'https://store.example.com',
     label: 'See at iHerb',
     price: { amount: 18.99, currency: 'EUR' },
     pricePerServing: { amount: 1.33, currency: 'EUR' },

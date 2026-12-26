@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
 	SdkError,
 	adaptLegacyRegionToMarket,
@@ -190,7 +192,8 @@ describe('prefs sync & validation', () => {
 	});
 
 	test('matches hiai-ui THEME_STYLES when sibling repo is present', () => {
-		const uiPalettesPath = '/mnt/data/projects/hiai-ui/src/theme/palettes.ts';
+		const here = dirname(fileURLToPath(import.meta.url));
+		const uiPalettesPath = resolve(here, '../../../hiai-ui/src/theme/palettes.ts');
 		if (!existsSync(uiPalettesPath)) return;
 		const src = readFileSync(uiPalettesPath, 'utf8');
 		for (const styleId of THEME_STYLES) {

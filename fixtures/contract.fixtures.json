@@ -13,7 +13,7 @@
   "cases": [
     {
       "id": "discover.studio.read-only",
-      "title": "Croco exposes article/page read; no article write; forms.submit not in M1",
+      "title": "Croco.Team exposes article/page read; no article write; forms.submit not in M1",
       "projectCapabilities": {
         "projectId": "studio",
         "contractVersion": "0.1.0",
@@ -76,7 +76,7 @@
     },
     {
       "id": "discover.expatflow.reviews",
-      "title": "ExpatFlow articles + reviews + moderation; do not connect write to Kit until auth audit",
+      "title": "ExpatFlow.com articles, reviews, and moderation capabilities",
       "projectCapabilities": {
         "projectId": "expatflow",
         "contractVersion": "0.1.0",
@@ -97,7 +97,7 @@
     },
     {
       "id": "discover.goalsplanning.not-cms",
-      "title": "GoalsPlanning must not be CMS-ified",
+      "title": "GoalsPlanning.com must not be CMS-ified",
       "projectCapabilities": {
         "projectId": "goalsplanning",
         "contractVersion": "0.1.0",
@@ -114,7 +114,7 @@
     },
     {
       "id": "error.unsupported.comments-on-studio",
-      "title": "Comments are not implemented on Croco",
+      "title": "Comments are not implemented on Croco.Team",
       "request": {
         "operation": "comments.create",
         "projectId": "studio",

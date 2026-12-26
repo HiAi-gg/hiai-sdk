@@ -2,8 +2,9 @@
   "name": "@hiai-gg/hiai-sdk",
   "version": "1.8.0",
   "license": "MIT",
+  "homepage": "https://hiai.gg/ui",
   "type": "module",
-  "description": "Unified TypeScript 6 SDK for the HiAi ecosystem: Project Machine wire contract (0.1.0), site contracts (Zod), browser client, and server utilities (S3/SeaweedFS, Stripe, Mail, JWT, Better Auth).",
+  "description": "Unified TypeScript 6 SDK for the HiAi ecosystem: Project Machine wire contract (0.1.0), webs-store/1 storefront, Studio/Discover/Directory/Travel/Geo Zod contracts, browser client, and server-only utilities (HS256 tokens, CRM outbox, S3, Stripe, Mail, JWT, Better Auth).",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/HiAi-gg/hiai-sdk.git"
@@ -25,6 +26,8 @@
     "README.md",
     "MIGRATION.md",
     "COMPATIBILITY.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
     "LICENSE"
   ],
   "scripts": {

@@ -1,5 +1,5 @@
 /**
- * HiAI SDK — Project machine protocol contract
+ * HiAi SDK — Project machine protocol contract
  * Wire version 0.1.0 is independent of package releases.
  * Historical package additions: 0.1.1 latest(); 0.1.2 stable fingerprints and HMAC;
  * 0.1.3 isRejected and PROJECT_MACHINE_TRUST_MODE.
@@ -12,21 +12,19 @@
  * site.articleHtmlPath is the trusted final HTML canonical prefix (default `/articles`).
  * The anonymous JSON proof URL stays `/articles/:id?lang` and is never taken from the payload.
  *
- * Handshake of Teams 1/2/4 is encoded here. Do not fork copies into
- * Kit / Post / Admin / each site. Canonical package home:
- * /mnt/data/projects/hiai-sdk
- * (GitHub HiAi-gg/hiai-sdk).
+ * Do not fork copies into HiAi-Kit / HiAi-Post / HiAi-Admin / each site.
+ * Canonical package home: GitHub HiAi-gg/hiai-sdk.
  *
  * Ownership:
- *   ProjectCapabilities / ProjectOperation → Team 2
- *   Kit usage / orchestration → Team 1
- *   Approval workflow → Team 1 Kit/Post (authority is never Admin)
- *   Admin visualization/configuration → Team 4 consumer
+ *   ProjectCapabilities / ProjectOperation → protocol contract
+ *   Kit usage / orchestration → HiAi-Kit
+ *   Approval workflow → HiAi-Kit / HiAi-Post (authority is never HiAi-Admin)
+ *   Admin visualization/configuration → HiAi-Admin consumer
  *   Runner/worker execution → separate contour; do not mix
  *
  * Not owned here — reference only:
- *   Tasks, execution request, routing, autonomy policy → Team 1 Kit
- *   EditorialContext, material/revision linkage → Team 1 Kit/Post
+ *   Tasks, execution request, routing, autonomy policy → HiAi-Kit
+ *   EditorialContext, material/revision linkage → HiAi-Kit / HiAi-Post
  *   Worker/runner protocol → separate contour
  *   Source connectors (Telegram, etc.) → not ProjectCapabilities
  *
@@ -53,7 +51,7 @@ export type ContractPinKind = "dev-file" | "release-tag" | "immutable-sha" | "fo
 
 /**
  * Classify a consumer dependency spec for this package.
- * DEV-01: `file:…/hiai-sdk`. Release: annotated tag pin.
+ * Local dev: `file:…/hiai-sdk`. Release: annotated tag pin.
  * Full SHA is immutable freeze until the owner publishes the tag. `#main` is never allowed.
  */
 export function classifyContractPin(spec: string): ContractPinKind {
@@ -645,7 +643,7 @@ export function scopeAllows(granted: readonly MachineScope[], needed: MachineSco
 	return granted.includes(needed);
 }
 
-/** draft:write ≠ publish. Croco cred ≠ Webs cred (enforced by projectId bind). */
+/** draft:write ≠ publish. Croco.Team cred ≠ Webs cred (enforced by projectId bind). */
 export function requiredScopeForOperation(operation: string): MachineScope | null {
 	if (operation === "capabilities.discover") return "project:read";
 	if (operation.endsWith(".list") || operation.endsWith(".get")) return "project:read";
