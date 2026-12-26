@@ -1,0 +1,241 @@
+{
+  "description": "Shared synthetic multi-project test dataset for Studio, Discover, Storefront (webs-store/1), Directory, and Travel Agency.",
+  "owner": {
+    "id": "owner-synthetic-01",
+    "name": "Synthetic Owner"
+  },
+  "guestUser": {
+    "id": "guest-no-access-01",
+    "role": "guest",
+    "allowedSiteIds": []
+  },
+  "projects": [
+    {
+      "projectId": "proj-atelier-nord",
+      "siteId": "007",
+      "siteSlug": "atelier-nord",
+      "environment": "production",
+      "tenantId": "tenant-atelier-01",
+      "storeId": "store-atelier-01",
+      "bindingId": "bind-atelier-007",
+      "status": "active",
+      "revision": 3,
+      "updatedAt": "2026-12-26T12:00:00.000Z"
+    },
+    {
+      "projectId": "proj-studio-meridian",
+      "siteId": "550e8400-e29b-41d4-a716-446655440000",
+      "siteSlug": "studio-meridian",
+      "environment": "production",
+      "tenantId": "tenant-meridian-02",
+      "storeId": "store-meridian-02",
+      "bindingId": "bind-meridian-uuid",
+      "status": "active",
+      "revision": 2,
+      "updatedAt": "2026-12-26T12:05:00.000Z"
+    }
+  ],
+  "catalogs": {
+    "bind-atelier-007": {
+      "contract": "webs-store/1",
+      "storeId": "store-atelier-01",
+      "market": "eu",
+      "revision": 3,
+      "publishedAt": "2026-12-26T12:00:00.000Z",
+      "products": [
+        {
+          "id": "prod-atelier-101",
+          "code": "101",
+          "slug": "ceramic-kettle",
+          "images": [
+            { "url": "https://cdn.example.com/atelier/kettle-ivory-v1.jpg", "version": 1, "alt": "Ivory ceramic kettle" }
+          ],
+          "categories": [{ "slug": "tableware", "name": "Tableware" }],
+          "variants": [
+            { "id": "var-a-ivory", "sku": "AN-101-IV", "name": "Ivory", "priceMinor": 6800, "attributes": { "color": "ivory" } },
+            { "id": "var-a-sage", "sku": "AN-101-SG", "name": "Sage", "priceMinor": null, "attributes": { "color": "sage" } }
+          ],
+          "content": {
+            "en": { "title": "Atelier Ceramic Kettle", "subtitle": "Matte stoneware pour-over" },
+            "pt": { "title": "Chaleira de Ceramica Atelier", "subtitle": "Acabamento fosco" }
+          },
+          "price": { "amountMinor": 6800, "currency": "EUR" },
+          "pinned": true,
+          "offers": [
+            { "id": "offer-a-active", "variantId": "var-a-ivory", "network": "direct", "merchant": "Nordic Goods EU", "validUntil": null, "availability": "active" },
+            { "id": "offer-a-disabled", "variantId": "var-a-sage", "network": "direct", "merchant": "Legacy Seller", "validUntil": "2025-01-01T00:00:00.000Z", "availability": "disabled" }
+          ]
+        }
+      ],
+      "collections": [
+        {
+          "id": "col-morning-table",
+          "slug": "morning-table",
+          "code": "1",
+          "image": { "url": "https://cdn.example.com/atelier/morning-table-v1.jpg", "version": 1, "alt": "Morning table setup" },
+          "hotspotsVerifiedVersion": 1,
+          "content": { "en": { "title": "Morning Table" } },
+          "pinned": true,
+          "items": [
+            {
+              "productId": "prod-atelier-101",
+              "productCode": "101",
+              "variantId": "var-a-ivory",
+              "hotspot": { "x": 0.42, "y": 0.58 },
+              "note": { "en": "Centered beside linen napkin" }
+            }
+          ]
+        }
+      ]
+    },
+    "bind-meridian-uuid": {
+      "contract": "webs-store/1",
+      "storeId": "store-meridian-02",
+      "market": "us",
+      "revision": 2,
+      "publishedAt": "2026-12-26T12:05:00.000Z",
+      "products": [
+        {
+          "id": "prod-meridian-101",
+          "code": "101",
+          "slug": "ceramic-kettle",
+          "images": [
+            { "url": "https://cdn.example.com/meridian/kettle-slate-v1.jpg", "version": 1, "alt": "Slate ceramic kettle" }
+          ],
+          "categories": [{ "slug": "kitchen", "name": "Kitchen" }],
+          "variants": [
+            { "id": "var-m-slate", "sku": "SM-101-SL", "name": "Slate", "priceMinor": 7900, "attributes": { "color": "slate" } }
+          ],
+          "content": {
+            "en": { "title": "Meridian Ceramic Kettle", "subtitle": "Brushed handle edition" }
+          },
+          "price": { "amountMinor": 7900, "currency": "USD" },
+          "pinned": false,
+          "offers": [
+            { "id": "offer-m-active", "variantId": "var-m-slate", "network": "partner", "merchant": "Meridian House US", "validUntil": null, "availability": "active" }
+          ]
+        }
+      ],
+      "collections": []
+    }
+  },
+  "offers": {
+    "offer-a-active": {
+      "status": 200,
+      "url": "https://merchant.example.com/nordic-goods/ceramic-kettle",
+      "merchant": "Nordic Goods EU",
+      "network": "direct",
+      "attributionRef": "ref_atelier_nord_101"
+    },
+    "offer-a-disabled": {
+      "status": 410,
+      "error": "OFFER_DISABLED"
+    },
+    "offer-m-active": {
+      "status": 200,
+      "url": "https://merchant.example.com/meridian-house/ceramic-kettle",
+      "merchant": "Meridian House US",
+      "network": "partner",
+      "attributionRef": "ref_studio_meridian_101"
+    }
+  },
+  "duplicateTourEventId": "tour_evt_20261226_dup001",
+  "tourReceipts": {
+    "tour_evt_20261226_dup001": {
+      "eventId": "tour_evt_20261226_dup001",
+      "kind": "tour_requested",
+      "status": "accepted",
+      "reason": null,
+      "occurredAt": "2026-12-26T12:10:00.000Z",
+      "receivedAt": "2026-12-26T12:10:02.000Z"
+    }
+  },
+  "discover": [
+    {
+      "id": "disc-01",
+      "slug": "atelier-nord-showcase",
+      "kind": "website",
+      "curationStatus": "selected",
+      "isOwnProject": false,
+      "title": "Atelier Nord",
+      "originalUrl": "https://atelier-nord.example.com",
+      "reviewedAt": "2026-12-20",
+      "editorBadge": "Selected",
+      "summary": "Calm editorial storefront pairing isolated cutouts with tactile list navigation.",
+      "coverImage": "https://cdn.example.com/discover/atelier-cover.jpg",
+      "screenshots": [
+        { "device": "phone", "url": "https://cdn.example.com/discover/atelier-phone.jpg", "alt": "Mobile view", "caption": "390px editorial board" },
+        { "device": "desktop", "url": "https://cdn.example.com/discover/atelier-desktop.jpg", "alt": "Desktop view", "caption": "1440px split gallery" }
+      ],
+      "tags": ["storefront", "editorial"]
+    }
+  ],
+  "directory": {
+    "businesses": [
+      {
+        "id": "biz-01",
+        "slug": "costa-accounting",
+        "name": "Costa Accounting",
+        "category": "Accounting",
+        "country": "PT",
+        "region": "North Coast",
+        "city": "Harbor City",
+        "languages": ["en", "pt"],
+        "contacts": { "phone": "+351 000 000 001", "website": "https://costa.example.com" },
+        "verifiedAt": "2026-12-15",
+        "status": "active"
+      }
+    ],
+    "resources": [
+      {
+        "id": "res-01",
+        "slug": "founders-open-grant",
+        "title": "Atlantic Founders Microgrant",
+        "resourceType": "Grant",
+        "terms": "Early-stage teams based in EU",
+        "region": "EU",
+        "benefitLabel": "EUR 10,000 non-dilutive",
+        "deadlineAt": null,
+        "intakeStatus": "rolling",
+        "sourceName": "Atlantic Innovation Portal",
+        "sourceUrl": "https://grants.example.com/atlantic",
+        "applyUrl": "https://grants.example.com/atlantic/apply",
+        "verifiedAt": "2026-12-18"
+      },
+      {
+        "id": "res-02",
+        "slug": "autumn-fellowship",
+        "title": "Design Systems Fellowship",
+        "resourceType": "Fellowship",
+        "terms": "Open internationally",
+        "region": "Global",
+        "deadlineAt": null,
+        "intakeStatus": "unknown",
+        "sourceName": "Open Systems Registry",
+        "sourceUrl": "https://registry.example.com/fellowship",
+        "verifiedAt": "2026-11-02"
+      }
+    ]
+  },
+  "tours": [
+    {
+      "id": "tour-coast-5d",
+      "slug": "north-coast-5-days",
+      "title": "Southern Coast Slow Escape",
+      "destination": "North Coast, Coastal Region",
+      "durationDays": 5,
+      "priceFrom": { "amountMinor": 89000, "currency": "EUR" },
+      "priceMode": "from",
+      "dates": ["2027-03-14", "2027-04-11"],
+      "inclusions": ["Boutique stays", "Local guide", "Morning breakfasts"],
+      "exclusions": ["International flights"],
+      "itinerary": [
+        { "day": 1, "title": "Arrival & Old Town Walk", "summary": "Settle in near the riverfront and enjoy an evening orientation." },
+        { "day": 2, "title": "Island Boat & Salt Pans", "summary": "Guided lagoon crossing and coastal tasting lunch." }
+      ],
+      "gallery": [
+        { "url": "https://cdn.example.com/tours/coast-1.jpg", "version": 1, "alt": "Coastal cliffs at sunrise" }
+      ]
+    }
+  ]
+}
