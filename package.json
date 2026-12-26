@@ -13,6 +13,7 @@
     "./machine": "./src/machine.ts",
     "./contract": "./src/contract.ts",
     "./contracts": "./src/contracts/index.ts",
+    "./geo": "./src/contracts/geo.ts",
     "./client": "./src/client-unified.ts",
     "./server": "./src/server-unified.ts",
     "./testing": "./src/testing.ts"

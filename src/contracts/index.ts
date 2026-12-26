@@ -16,3 +16,4 @@ export * from './affiliate';
 export * from './filters';
 export * from './catalogue';
 export * from './passport';
+export * from './geo';
