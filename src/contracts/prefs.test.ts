@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'bun:test';
 import {
+	EMOJI_PACK_IDS,
+	FLOATING_DOCK_POSITIONS,
+	FONT_PRESET_IDS,
+	HIAI_LANGUAGE_STORAGE_KEY,
+	HIAI_THEME_STORAGE_KEY,
 	PREFERRED_DESIGN_STORAGE_KEY,
 	PREFERRED_LANGUAGE_COOKIE,
+	THEME_STYLES,
+	ThemePreferencesSchema,
 	parseStoredDesign,
+	parseThemePreferencesCookie,
 	resolveVisitorPrefs,
 	serializeStoredDesign,
 } from './prefs';
@@ -53,5 +61,33 @@ describe('visitor prefs contract', () => {
 			availableLangs: ['en', 'ru'],
 		});
 		expect(resolved.lang).toBe('en');
+	});
+
+	it('validates unified HiAi v1 4-axis theme preferences and cookie parsing', () => {
+		expect(HIAI_THEME_STORAGE_KEY).toBe('hiai-theme');
+		expect(HIAI_LANGUAGE_STORAGE_KEY).toBe('hiai-language');
+		expect(THEME_STYLES).toEqual(['hiai', 'glass', 'material', 'minimal', 'brutal', 'editorial']);
+		expect(FONT_PRESET_IDS).toHaveLength(9);
+		expect(EMOJI_PACK_IDS).toEqual(['native', 'sensa', 'emojitwo', 'lark', 'dotto', 'fun-emoji', 'iconic-drills', 'beedii']);
+		expect(EMOJI_PACK_IDS as readonly string[]).not.toContain('assetpolish');
+		expect(FLOATING_DOCK_POSITIONS).toEqual(['bottom-right', 'bottom-left']);
+
+		const parsed = ThemePreferencesSchema.parse({ mode: 'dark', style: 'glass', palette: 'mint-canon', emojiSet: 'lark' });
+		expect(parsed).toEqual({
+			mode: 'dark',
+			style: 'glass',
+			palette: 'mint-canon',
+			font: 'hiai',
+			density: 'default',
+			emojiSet: 'lark',
+		});
+
+		const encoded = encodeURIComponent(JSON.stringify({ mode: 'light', style: 'editorial', emojiSet: 'sensa' }));
+		expect(parseThemePreferencesCookie(`foo=1; hiai-theme=${encoded}`)).toEqual({
+			mode: 'light',
+			style: 'editorial',
+			emojiSet: 'sensa',
+		});
+		expect(parseThemePreferencesCookie('hiai-theme=%invalid%')).toEqual({});
 	});
 });

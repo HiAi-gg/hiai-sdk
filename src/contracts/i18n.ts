@@ -33,6 +33,40 @@ export type CanonicalLanguageCode = (typeof CANONICAL_LANGUAGE_CODES)[number];
 
 export const RTL_LANGUAGE_CODES = ['ar', 'he', 'fa', 'ur'] as const;
 
+export const TOP_WORLD_LANGUAGE_CODES = [
+  'en',
+  'pt',
+  'ru',
+  'es',
+  'fr',
+  'zh',
+  'hi',
+  'ar',
+  'bn',
+  'id',
+] as const;
+
+export type WorldLocaleCode = (typeof TOP_WORLD_LANGUAGE_CODES)[number];
+
+export interface WorldLanguageInfo extends LanguageInfo {
+  code: WorldLocaleCode;
+  dir: 'ltr' | 'rtl';
+}
+
+/** Top 10 world languages (keeping EN, PT, RU primary at the top) matching @hiai-gg/hiai-ui. */
+export const TOP_WORLD_LANGUAGES: readonly WorldLanguageInfo[] = [
+  { code: 'en', name: 'English', nativeName: 'English', flagCountry: 'gb', dir: 'ltr' },
+  { code: 'pt', name: 'Portuguese', nativeName: 'Português', flagCountry: 'pt', dir: 'ltr' },
+  { code: 'ru', name: 'Russian', nativeName: 'Русский', flagCountry: 'ru', dir: 'ltr' },
+  { code: 'es', name: 'Spanish', nativeName: 'Español', flagCountry: 'es', dir: 'ltr' },
+  { code: 'fr', name: 'French', nativeName: 'Français', flagCountry: 'fr', dir: 'ltr' },
+  { code: 'zh', name: 'Chinese (Simplified)', nativeName: '中文', flagCountry: 'cn', dir: 'ltr' },
+  { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी', flagCountry: 'in', dir: 'ltr' },
+  { code: 'ar', name: 'Arabic', nativeName: 'العربية', flagCountry: 'sa', dir: 'rtl' },
+  { code: 'bn', name: 'Bengali', nativeName: 'বাংলা', flagCountry: 'bd', dir: 'ltr' },
+  { code: 'id', name: 'Indonesian', nativeName: 'Bahasa Indonesia', flagCountry: 'id', dir: 'ltr' },
+];
+
 export const LANGUAGE_ALIASES: Readonly<Record<string, string>> = {
   'en-us': 'en',
   'en-gb': 'en',
@@ -116,6 +150,10 @@ export function normalizeLanguageCode(value?: string | null): string {
 export function isRtlLanguage(lang: string): boolean {
   const code = normalizeLanguageCode(lang);
   return (RTL_LANGUAGE_CODES as readonly string[]).includes(code);
+}
+
+export function getLanguageDir(lang: string): 'ltr' | 'rtl' {
+  return isRtlLanguage(lang) ? 'rtl' : 'ltr';
 }
 
 export function langToOgLocale(lang: string): string {

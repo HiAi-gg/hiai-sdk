@@ -1,4 +1,72 @@
 /** Visitor chrome prefs. UI duplicates the key names (no ui↔sdk dep). */
+import { z } from 'zod';
+
+export const HIAI_THEME_STORAGE_KEY = 'hiai-theme' as const;
+export const HIAI_LANGUAGE_STORAGE_KEY = 'hiai-language' as const;
+
+export const THEME_MODES = ['light', 'dark', 'system'] as const;
+export const THEME_STYLES = ['hiai', 'glass', 'material', 'minimal', 'brutal', 'editorial'] as const;
+export const THEME_DENSITIES = ['default', 'pop', 'broadcast'] as const;
+export const FONT_PRESET_IDS = [
+	'hiai',
+	'modern',
+	'jakarta',
+	'tech',
+	'broadcast',
+	'editorial',
+	'storybook',
+	'travel',
+	'friendly',
+] as const;
+export const EMOJI_PACK_IDS = [
+	'native',
+	'sensa',
+	'emojitwo',
+	'lark',
+	'dotto',
+	'fun-emoji',
+	'iconic-drills',
+	'beedii',
+] as const;
+export const FLOATING_DOCK_POSITIONS = ['bottom-right', 'bottom-left'] as const;
+
+const ThemePreferencesRawSchema = z.object({
+	mode: z.enum(THEME_MODES),
+	style: z.enum(THEME_STYLES),
+	palette: z.string().min(1),
+	font: z.enum(FONT_PRESET_IDS),
+	density: z.enum(THEME_DENSITIES),
+	emojiSet: z.enum(EMOJI_PACK_IDS),
+});
+
+export const ThemePreferencesSchema = ThemePreferencesRawSchema.extend({
+	mode: z.enum(THEME_MODES).default('system'),
+	style: z.enum(THEME_STYLES).default('hiai'),
+	palette: z.string().min(1).default('mint-canon'),
+	font: z.enum(FONT_PRESET_IDS).default('hiai'),
+	density: z.enum(THEME_DENSITIES).default('default'),
+	emojiSet: z.enum(EMOJI_PACK_IDS).default('sensa'),
+});
+
+export type ThemePreferences = z.infer<typeof ThemePreferencesSchema>;
+export type FloatingDockPosition = (typeof FLOATING_DOCK_POSITIONS)[number];
+
+export function parseThemePreferencesCookie(
+	cookieHeader: string | null | undefined,
+	key: string = HIAI_THEME_STORAGE_KEY,
+): Partial<ThemePreferences> {
+	if (!cookieHeader) return {};
+	const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${escaped}=([^;]+)`));
+	if (!match?.[1]) return {};
+	try {
+		const raw = JSON.parse(decodeURIComponent(match[1])) as unknown;
+		const parsed = ThemePreferencesRawSchema.partial().safeParse(raw);
+		return parsed.success ? parsed.data : {};
+	} catch {
+		return {};
+	}
+}
 
 export const PREFERRED_DESIGN_STORAGE_KEY = 'preferredDesign' as const;
 export const PREFERRED_LANGUAGE_STORAGE_KEY = 'preferredLanguage' as const;

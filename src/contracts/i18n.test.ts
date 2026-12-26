@@ -2,8 +2,11 @@ import { describe, expect, it } from 'bun:test';
 import {
   CANONICAL_LANGUAGE_CODES,
   CANONICAL_LANGUAGES,
+  TOP_WORLD_LANGUAGE_CODES,
+  TOP_WORLD_LANGUAGES,
   createT,
   createSiteLanguageModel,
+  getLanguageDir,
   isRtlLanguage,
   langToOgLocale,
   normalizeLanguageCode,
@@ -33,6 +36,15 @@ describe('i18n contract', () => {
     expect(t('hero.cta')).toBe('Get Involved');
     const echoed = createT({ 'hero.cta': 'hero.cta' });
     expect(echoed('hero.cta', 'Join')).toBe('Join');
+  });
+
+  it('exposes the top 10 world languages matching hiai-ui with RTL direction', () => {
+    expect(TOP_WORLD_LANGUAGE_CODES).toEqual(['en', 'pt', 'ru', 'es', 'fr', 'zh', 'hi', 'ar', 'bn', 'id']);
+    expect(TOP_WORLD_LANGUAGES).toHaveLength(10);
+    expect(getLanguageDir('ar')).toBe('rtl');
+    expect(getLanguageDir('ar-SA')).toBe('rtl');
+    expect(getLanguageDir('en')).toBe('ltr');
+    expect(TOP_WORLD_LANGUAGES.find((l) => l.code === 'ar')?.dir).toBe('rtl');
   });
 
   it('builds a language model from site settings', () => {
