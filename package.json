@@ -1,8 +1,28 @@
 {
   "name": "@hiai-gg/hiai-sdk",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "license": "MIT",
   "homepage": "https://hiai.gg/ui",
+  "bugs": {
+    "url": "https://github.com/HiAi-gg/hiai-sdk/issues"
+  },
+  "keywords": [
+    "hiai",
+    "sdk",
+    "typescript",
+    "zod",
+    "bun",
+    "nodejs",
+    "sveltekit",
+    "contracts",
+    "storefront",
+    "geo",
+    "crm"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
   "type": "module",
   "description": "Unified TypeScript 6 SDK for the HiAi ecosystem: Project Machine wire contract (0.1.0), webs-store/1 storefront, Studio/Discover/Directory/Travel/Geo Zod contracts, browser client, and server-only utilities (HS256 tokens, CRM outbox, S3, Stripe, Mail, JWT, Better Auth).",
   "repository": {
@@ -10,17 +30,42 @@
     "url": "git+https://github.com/HiAi-gg/hiai-sdk.git"
   },
   "exports": {
-    ".": "./src/index.ts",
-    "./machine": "./src/machine.ts",
-    "./contract": "./src/contract.ts",
-    "./contracts": "./src/contracts/index.ts",
-    "./geo": "./src/contracts/geo.ts",
-    "./client": "./src/client-unified.ts",
-    "./server": "./src/server-unified.ts",
-    "./testing": "./src/testing.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./machine": {
+      "types": "./dist/machine.d.ts",
+      "default": "./dist/machine.js"
+    },
+    "./contract": {
+      "types": "./dist/contract.d.ts",
+      "default": "./dist/contract.js"
+    },
+    "./contracts": {
+      "types": "./dist/contracts/index.d.ts",
+      "default": "./dist/contracts/index.js"
+    },
+    "./geo": {
+      "types": "./dist/contracts/geo.d.ts",
+      "default": "./dist/contracts/geo.js"
+    },
+    "./client": {
+      "types": "./dist/client-unified.d.ts",
+      "default": "./dist/client-unified.js"
+    },
+    "./server": {
+      "types": "./dist/server-unified.d.ts",
+      "default": "./dist/server-unified.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    },
+    "./crm.sql": "./dist/site-server/crm.sql"
   },
   "files": [
-    "src",
+    "dist",
     "fixtures",
     "examples",
     "README.md",
@@ -31,10 +76,12 @@
     "LICENSE"
   ],
   "scripts": {
+    "build": "bun scripts/build.ts",
+    "prepublishOnly": "bun run build",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "check:oss": "bun scripts/oss-hygiene-check.ts",
-    "check": "bun run check:oss && bun run typecheck && bun test"
+    "check": "bun run check:oss && bun run build && bun run typecheck && bun test"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1085.0",

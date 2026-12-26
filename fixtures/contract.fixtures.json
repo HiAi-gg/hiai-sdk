@@ -1,6 +1,6 @@
 {
   "contractVersion": "0.1.0",
-  "packageVersion": "1.8.0",
+  "packageVersion": "1.8.1",
   "package": "@hiai-gg/project-machine-contract",
   "note": "Shared fixtures for CONTRACT_TESTED. No secrets. MOCK ≠ production health. forms.submit is next-milestone, not M1.",
   "paths": {

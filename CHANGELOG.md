@@ -4,6 +4,12 @@ All notable changes to `@hiai-gg/hiai-sdk` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and package versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Wire protocol version (`0.1.0`) is tracked independently.
 
+## [1.8.1] - 2026-12-26
+
+### Added
+- **Compiled Node.js + Bun ESM distribution (`dist/*.js` + `*.d.ts` + `dist/site-server/crm.sql`):** Added `scripts/build.ts` and `tsconfig.build.json` so external Node.js, Vite, and Bun consumers can import compiled ESM without transpiling `node_modules`.
+- **Clean tarball & npm metadata:** Removed all `*.test.ts` files from the published package (ships `dist/` only), added `publishConfig`, `bugs`, `keywords`, `./crm.sql` export, and `.github/workflows/publish.yml` (OIDC provenance).
+
 ## [1.8.0] - 2026-12-26
 
 ### Added

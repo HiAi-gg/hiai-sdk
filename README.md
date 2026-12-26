@@ -1,7 +1,8 @@
 # @hiai-gg/hiai-sdk
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-teal.svg)](./LICENSE)
-[![Version](https://img.shields.io/badge/version-1.8.0-127d77.svg)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.8.1-127d77.svg)](./CHANGELOG.md)
+[![npm](https://img.shields.io/npm/v/%40hiai-gg%2Fhiai-sdk.svg)](https://www.npmjs.com/package/@hiai-gg/hiai-sdk)
 [![Wire Protocol](https://img.shields.io/badge/wire-0.1.0-0ea5e9.svg)](./COMPATIBILITY.md)
 
 Zero-Svelte **TypeScript 6** SDK for the **HiAi** ecosystem: Project Machine wire protocol (`0.1.0`), `webs-store/1` storefront & Studio contracts (Zod), strict market/locale parsing, geospatial math, browser HTTP client, and server-only utilities (HS256 service tokens, transactional CRM outbox, S3/SeaweedFS, Stripe, Mail, JWT, Better Auth).
@@ -23,12 +24,12 @@ Or pin an exact immutable GitHub tag / commit SHA:
 ```json
 {
   "dependencies": {
-    "@hiai-gg/hiai-sdk": "github:HiAi-gg/hiai-sdk#v1.8.0"
+    "@hiai-gg/hiai-sdk": "github:HiAi-gg/hiai-sdk#v1.8.1"
   }
 }
 ```
 
-> **Note:** Wire protocol version (`PROJECT_MACHINE_CONTRACT_VERSION = "0.1.0"`) is negotiated independently from the npm package version (`PACKAGE_VERSION = "1.8.0"`).
+> **Note:** Wire protocol version (`PROJECT_MACHINE_CONTRACT_VERSION = "0.1.0"`) is negotiated independently from the npm package version (`PACKAGE_VERSION = "1.8.1"`).
 
 ---
 

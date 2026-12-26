@@ -33,7 +33,7 @@
 
 export const PACKAGE_NAME = "@hiai-gg/hiai-sdk" as const;
 /** npm/git package version. Not the wire/schema version services negotiate. */
-export const PACKAGE_VERSION = "1.8.0" as const;
+export const PACKAGE_VERSION = "1.8.1" as const;
 export const schemaVersion = "0.1.0" as const;
 export const PROJECT_MACHINE_CONTRACT_VERSION = schemaVersion;
 export const DRAFT_CONTRACT_VERSION = "0.1.0-draft" as const;
