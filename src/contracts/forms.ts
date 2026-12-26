@@ -6,7 +6,7 @@
 
 export const FORMS_API_PREFIX = '/api/v1/forms' as const;
 
-export const FORM_TYPES = ['contact', 'inquiry', 'newsletter', 'booking', 'referral'] as const;
+export const FORM_TYPES = ['contact', 'inquiry', 'newsletter', 'booking', 'referral', 'tour_inquiry'] as const;
 export type FormType = (typeof FORM_TYPES)[number];
 
 /** Hidden field; server treats a filled value as a bot (silent success). */

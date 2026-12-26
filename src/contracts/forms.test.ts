@@ -10,7 +10,7 @@ import {
 describe('forms contract', () => {
   it('keeps the platform HTTP prefix and formType union', () => {
     expect(FORMS_API_PREFIX).toBe('/api/v1/forms');
-    expect(FORM_TYPES).toEqual(['contact', 'inquiry', 'newsletter', 'booking', 'referral']);
+    expect(FORM_TYPES).toEqual(['contact', 'inquiry', 'newsletter', 'booking', 'referral', 'tour_inquiry']);
   });
 
   it('golden contact payload matches @webs/ui ContactSubmitPayload fields', () => {

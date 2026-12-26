@@ -9,6 +9,10 @@ import {
   type NewsletterSubmitPayload,
   type ReferralSubmitPayload,
 } from '../contracts/forms';
+import { validateBrowserTourInquiry, type TourInquiryPayload } from '../contracts/travel';
+import { adaptLegacySiteId } from '../contracts/bindings';
+import { STUDIO_SITES_API_PREFIX } from '../contracts/studio';
+import { SITES_API_PREFIX } from '../contracts/sites';
 import { MEDIA_API_PREFIX, buildMediaUrl } from '../contracts/media';
 import { getFormSchema, submitForm } from './forms';
 import { uploadMedia } from './media';
@@ -54,7 +58,10 @@ export interface CreateWebsClientOptions {
   apiBase: string;
   fetch?: typeof fetch;
   mediaOrigin?: string;
-  siteId?: number;
+  /** Accepts legacy numeric IDs or string IDs (UUID / leading-zero IDs like `"007"`). */
+  siteId?: number | string;
+  /** `'v1'` (default, `/api/v1/sites`) or `'studio'` (`/api/sites`). */
+  apiMode?: 'v1' | 'studio';
 }
 
 function asEmail(payload: NewsletterSubmitPayload | string): string {
@@ -72,6 +79,8 @@ export function createWebsClient(opts: CreateWebsClientOptions) {
   return {
     siteSlug: opts.siteSlug,
     apiBase: opts.apiBase,
+    siteId: opts.siteId !== undefined ? adaptLegacySiteId(opts.siteId) : undefined,
+    sitesApiPrefix: opts.apiMode === 'studio' ? STUDIO_SITES_API_PREFIX : SITES_API_PREFIX,
     forms: {
       submit(req: Omit<FormSubmissionRequest, 'siteSlug'> & { siteSlug?: string }): Promise<FormSubmissionResult> {
         return submitForm({ ...req, siteSlug: req.siteSlug ?? opts.siteSlug }, formsOpts);
@@ -168,6 +177,39 @@ export function createWebsClient(opts: CreateWebsClientOptions) {
               guestEmail: payload.email,
               consent: payload.consent ?? 'true',
             },
+          },
+          formsOpts,
+        );
+      },
+      submitTourInquiry(
+        payload: TourInquiryPayload | Record<string, unknown>,
+        extra?: { lang?: string; variant?: string; eventId?: string },
+      ) {
+        const clean = validateBrowserTourInquiry(payload);
+        const data: Record<string, string> = {
+          tourId: clean.tourId,
+          tourTitle: clean.tourTitle,
+          adults: String(clean.adults),
+          children: String(clean.children),
+          name: clean.name,
+          channel: clean.channel,
+          source: clean.source,
+          locale: clean.locale,
+          marketingConsent: String(clean.marketingConsent),
+        };
+        if (clean.dateFrom) data.dateFrom = clean.dateFrom;
+        if (clean.dateTo) data.dateTo = clean.dateTo;
+        if (clean.phone) data.phone = clean.phone;
+        if (clean.email) data.email = clean.email;
+        if (clean.notes) data.notes = clean.notes;
+        if (extra?.eventId) data.eventId = extra.eventId;
+        return submitForm(
+          {
+            siteSlug: opts.siteSlug,
+            formType: 'tour_inquiry',
+            lang: extra?.lang ?? clean.locale,
+            variant: extra?.variant,
+            data,
           },
           formsOpts,
         );

@@ -1,6 +1,6 @@
 {
   "name": "@hiai-gg/hiai-sdk",
-  "version": "1.0.0",
+  "version": "1.8.0",
   "license": "MIT",
   "type": "module",
   "description": "Unified TypeScript 6 SDK for the HiAi ecosystem: Project Machine wire contract (0.1.0), site contracts (Zod), browser client, and server utilities (S3/SeaweedFS, Stripe, Mail, JWT, Better Auth).",
@@ -24,6 +24,7 @@
     "examples",
     "README.md",
     "MIGRATION.md",
+    "COMPATIBILITY.md",
     "LICENSE"
   ],
   "scripts": {

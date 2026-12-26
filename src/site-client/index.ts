@@ -1,4 +1,5 @@
 export { createWebsClient, type CreateWebsClientOptions, type WebsClient } from './create-client';
+export { createHttpClient, normalizeBase, type HttpClient, type HttpClientOptions, type HttpRequestOptions } from './http';
 export { readCookieConsent, writeCookieConsent, analyticsConsentGranted } from './consent';
 export {
   trackLead,

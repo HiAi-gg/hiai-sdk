@@ -67,7 +67,19 @@ describe('visitor prefs contract', () => {
 	it('validates unified HiAi v1 4-axis theme preferences and cookie parsing', () => {
 		expect(HIAI_THEME_STORAGE_KEY).toBe('hiai-theme');
 		expect(HIAI_LANGUAGE_STORAGE_KEY).toBe('hiai-language');
-		expect(THEME_STYLES).toEqual(['hiai', 'glass', 'material', 'minimal', 'brutal', 'editorial', 'cyber', 'pop']);
+		expect(THEME_STYLES).toEqual([
+			'hiai',
+			'glass',
+			'material',
+			'minimal',
+			'brutal',
+			'editorial',
+			'cyber',
+			'pop',
+			'chamfer',
+			'clay',
+			'wire',
+		]);
 		expect(SCROLLBAR_STYLES).toEqual(['default', 'thin', 'bold', 'accent', 'hidden']);
 		expect(FONT_PRESET_IDS).toHaveLength(13);
 		expect(EMOJI_PACK_IDS).toEqual(['native', 'sensa', 'emojitwo', 'lark', 'dotto', 'fun-emoji', 'iconic-drills', 'beedii']);
@@ -83,6 +95,10 @@ describe('visitor prefs contract', () => {
 			density: 'default',
 			emojiSet: 'lark',
 			scrollbar: 'default',
+			width: 'standard',
+			radius: 'balanced',
+			motion: 'full',
+			componentVariant: 'v1',
 		});
 
 		const encoded = encodeURIComponent(JSON.stringify({ mode: 'light', style: 'editorial', emojiSet: 'sensa' }));

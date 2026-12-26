@@ -26,3 +26,11 @@ export {
   type JwtPayload,
 } from '../contracts/auth';
 export { createSiteAuth, type CreateSiteAuthOptions, type SiteAuthSchema } from './auth-site';
+export {
+  ADMIN_WEBS_INTEGRATION_PREFIX,
+  createAdminIntegrationClient,
+  type AdminIntegrationClient,
+  type AdminIntegrationClientOptions,
+  type GetCatalogInput,
+  type GetCatalogResult,
+} from './admin-client';
