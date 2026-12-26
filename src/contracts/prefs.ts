@@ -18,6 +18,10 @@ export const FONT_PRESET_IDS = [
 	'storybook',
 	'travel',
 	'friendly',
+	'atlas',
+	'poster',
+	'luxury',
+	'comic',
 ] as const;
 export const EMOJI_PACK_IDS = [
 	'native',

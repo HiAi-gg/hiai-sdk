@@ -69,7 +69,7 @@ describe('visitor prefs contract', () => {
 		expect(HIAI_LANGUAGE_STORAGE_KEY).toBe('hiai-language');
 		expect(THEME_STYLES).toEqual(['hiai', 'glass', 'material', 'minimal', 'brutal', 'editorial', 'cyber', 'pop']);
 		expect(SCROLLBAR_STYLES).toEqual(['default', 'thin', 'bold', 'accent', 'hidden']);
-		expect(FONT_PRESET_IDS).toHaveLength(9);
+		expect(FONT_PRESET_IDS).toHaveLength(13);
 		expect(EMOJI_PACK_IDS).toEqual(['native', 'sensa', 'emojitwo', 'lark', 'dotto', 'fun-emoji', 'iconic-drills', 'beedii']);
 		expect(EMOJI_PACK_IDS).toHaveLength(8);
 		expect(FLOATING_DOCK_POSITIONS).toEqual(['bottom-right', 'bottom-left']);
