@@ -1,4 +1,13 @@
+import { createRequire } from 'node:module';
 import pino, { type Logger, type LoggerOptions } from 'pino';
+
+function resolvePinoPretty(): string | undefined {
+  try {
+    return createRequire(import.meta.url).resolve('pino-pretty');
+  } catch {
+    return undefined;
+  }
+}
 
 type LogFn = {
   (msg: string, obj?: unknown, ...args: unknown[]): void;
@@ -15,13 +24,14 @@ type FlexibleLogger = Omit<Logger, 'info' | 'error' | 'warn' | 'debug' | 'trace'
 
 export function createLogger(service: string, options?: LoggerOptions): FlexibleLogger {
   const isDev = process.env.NODE_ENV !== 'production';
+  const prettyTarget = isDev ? resolvePinoPretty() : undefined;
 
   const logger = pino({
     level: process.env.LOG_LEVEL || (isDev ? 'debug' : 'info'),
     name: service,
-    transport: isDev
+    transport: prettyTarget
       ? {
-          target: 'pino-pretty',
+          target: prettyTarget,
           options: {
             colorize: true,
             translateTime: 'SYS:standard',

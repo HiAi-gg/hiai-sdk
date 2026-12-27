@@ -4,6 +4,12 @@ All notable changes to `@hiai-gg/hiai-sdk` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and package versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Wire protocol version (`0.1.0`) is tracked independently.
 
+## [1.8.3] - 2026-12-27
+
+### Fixed
+- **Clean consumer `@hiai-gg/hiai-sdk/server` import (`logger.ts`):** Only enables the `pino-pretty` transport when `pino-pretty` is resolvable via `createRequire(import.meta.url).resolve('pino-pretty')`, falling back to plain JSON `pino` so importing `@hiai-gg/hiai-sdk/server` in non-production environments without `pino-pretty` installed no longer throws `unable to determine transport target for "pino-pretty"`.
+- **Tarball hygiene:** Added `!examples/**/*.test.ts` to `package.json` `files` so published tarballs ship `0` test files.
+
 ## [1.8.2] - 2026-12-27
 
 ### Added

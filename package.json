@@ -1,6 +1,6 @@
 {
   "name": "@hiai-gg/hiai-sdk",
-  "version": "1.8.2",
+  "version": "1.8.3",
   "license": "MIT",
   "homepage": "https://hiai.gg/ui",
   "bugs": {
@@ -68,6 +68,7 @@
     "dist",
     "fixtures",
     "examples",
+    "!examples/**/*.test.ts",
     "README.md",
     "MIGRATION.md",
     "COMPATIBILITY.md",

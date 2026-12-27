@@ -23,17 +23,17 @@ const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as {
 const lockText = readFileSync(join(root, "bun.lock"), "utf8");
 
 describe("wire versus package version pins", () => {
-	test("wire 0.1.0 is distinct from package 1.8.2", () => {
+	test("wire 0.1.0 is distinct from package 1.8.3", () => {
 		expect(schemaVersion).toBe("0.1.0");
 		expect(PROJECT_MACHINE_CONTRACT_VERSION).toBe("0.1.0");
-		expect(PACKAGE_VERSION).toBe("1.8.2");
+		expect(PACKAGE_VERSION).toBe("1.8.3");
 		expect(pkg.version).toBe(PACKAGE_VERSION);
 		expect(pkg.name).toBe(PACKAGE_NAME);
 		expect(PROJECT_MACHINE_CONTRACT_VERSION).not.toBe(PACKAGE_VERSION);
 		expect(fixtures.contractVersion).toBe("0.1.0");
-		expect(fixtures.packageVersion).toBe("1.8.2");
-		expect(RELEASE_GIT_TAG).toBe("v1.8.2");
-		expect(RELEASE_GITHUB_PIN).toBe("github:HiAi-gg/hiai-sdk#v1.8.2");
+		expect(fixtures.packageVersion).toBe("1.8.3");
+		expect(RELEASE_GIT_TAG).toBe("v1.8.3");
+		expect(RELEASE_GITHUB_PIN).toBe("github:HiAi-gg/hiai-sdk#v1.8.3");
 	});
 
 	test("this package lockfile is paired with package.json", () => {
