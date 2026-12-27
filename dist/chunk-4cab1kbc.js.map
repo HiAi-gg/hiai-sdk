@@ -1,0 +1,10 @@
+{
+  "version": 3,
+  "sources": ["../src/contracts/auth.ts"],
+  "sourcesContent": [
+    "import { z } from 'zod';\n\nexport const RecognizedRoles = [\n  'viewer',\n  'editor',\n  'admin',\n  'user',\n  'guest',\n  'super_admin',\n] as const;\n\nexport const JwtRoleSchema = z.enum(RecognizedRoles);\n\nconst NumericJwtSubject = /^\\d+$/;\n\nexport const JwtPayloadSchema = z\n  .object({\n    sub: z.string().trim().min(1),\n    email: z.string().email(),\n    role: JwtRoleSchema,\n    iat: z.number().int().positive(),\n    exp: z.number().int().positive(),\n  })\n  .strict();\n\nexport type JwtPayload = z.infer<typeof JwtPayloadSchema>;\n\nexport function isRecognizedRole(role: unknown): role is JwtPayload['role'] {\n  return typeof role === 'string' && (RecognizedRoles as readonly string[]).includes(role);\n}\n\nexport function isNumericJwtSub(sub: string): boolean {\n  return NumericJwtSubject.test(sub.trim());\n}\n\nexport interface SignInEmailPayload {\n  email: string;\n  password: string;\n}\n\nexport interface SignUpEmailPayload {\n  email: string;\n  password: string;\n  name?: string;\n}\n\nexport interface AuthSessionUser {\n  id: string;\n  email?: string | null;\n  name?: string | null;\n}\n\nexport { z };\n"
+  ],
+  "mappings": ";AAAA,cAAS;AAEF,IAAM,mBAAkB;AAAA,EAC7B;AAAA,EACA;AAAA,EACA;AAAA,EACA;AAAA,EACA;AAAA,EACA;AACF;AAEO,IAAM,iBAAgB,GAAE,KAAK,gBAAe;AAEnD,IAAM,oBAAoB;AAEnB,IAAM,oBAAmB,GAC7B,OAAO;AAAA,EACN,KAAK,GAAE,OAAO,EAAE,KAAK,EAAE,IAAI,CAAC;AAAA,EAC5B,OAAO,GAAE,OAAO,EAAE,MAAM;AAAA,EACxB,MAAM;AAAA,EACN,KAAK,GAAE,OAAO,EAAE,IAAI,EAAE,SAAS;AAAA,EAC/B,KAAK,GAAE,OAAO,EAAE,IAAI,EAAE,SAAS;AACjC,CAAC,EACA,OAAO;AAIH,SAAS,iBAAgB,CAAC,MAA2C;AAAA,EAC1E,OAAO,OAAO,SAAS,YAAa,iBAAsC,SAAS,IAAI;AAAA;AAGlF,SAAS,gBAAe,CAAC,KAAsB;AAAA,EACpD,OAAO,kBAAkB,KAAK,IAAI,KAAK,CAAC;AAAA;",
+  "debugId": "D50095450C631A8464756E2164756E21",
+  "names": []
+}

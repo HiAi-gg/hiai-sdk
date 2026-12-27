@@ -1,0 +1,26 @@
+# Third-Party Notices & Attributions
+
+`@hiai-gg/hiai-sdk` is licensed under the MIT License (`LICENSE`).
+This package depends on or integrates with the following open-source libraries and HiAi ecosystem specifications.
+
+---
+
+## Runtime Dependencies
+
+- **Zod (`zod`):** https://zod.dev — MIT License
+- **jose (`jose`):** https://github.com/panva/jose — MIT License
+- **Pino (`pino`):** https://getpino.io — MIT License
+- **AWS SDK v3 (`@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`):** https://github.com/aws/aws-sdk-js-v3 — Apache License 2.0
+- **Stripe (`stripe`):** https://github.com/stripe/stripe-node — MIT License
+
+## Optional Peer Dependencies
+
+- **Better Auth (`better-auth`):** https://www.better-auth.com — MIT License
+- **Drizzle ORM (`drizzle-orm`):** https://orm.drizzle.team — Apache License 2.0
+
+## HiAi Ecosystem Origins
+
+- **HiAi Project Machine (`0.1.0`)** — Canonical wire contract, discovery, receipts, and approval binding
+- **HiAi-Admin & Webs (`webs-store/1`)** — Storefront bindings, catalog revision/ETag contracts, HS256 service tokens, and transactional CRM outbox (`crm.sql`, `crm.ts`)
+- **Lark.Tours** (https://lark.tours) — Travel inquiry and itinerary contract patterns
+- **DocsMint.com** (https://docsmint.com) — Companion editorial ecosystem

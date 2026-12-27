@@ -1,0 +1,25 @@
+name: contract
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# This package has no private github: dependencies of its own.
+# Consumers that pin github:HiAi-gg/hiai-sdk need a token
+# in *their* CI; do not copy that proxy into this library.
+
+jobs:
+  check:
+    name: test and typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.0"
+      - run: bun install --frozen-lockfile
+      - run: bun run check:oss
+      - run: bun run build
+      - run: bun run typecheck
+      - run: bun test
