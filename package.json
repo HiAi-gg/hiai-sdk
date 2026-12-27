@@ -1,6 +1,6 @@
 {
   "name": "@hiai-gg/hiai-sdk",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "license": "MIT",
   "homepage": "https://hiai.gg/ui",
   "bugs": {
@@ -78,6 +78,7 @@
   ],
   "scripts": {
     "build": "bun scripts/build.ts",
+    "prepare": "node -e \"const fs=require('node:fs'),cp=require('node:child_process');if(!fs.existsSync('dist/index.js'))cp.execSync('bun run build',{stdio:'inherit'})\"",
     "prepublishOnly": "bun run build",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
