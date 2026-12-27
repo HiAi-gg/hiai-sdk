@@ -45,7 +45,7 @@ Or pin an exact immutable GitHub tag / commit SHA:
 | Subpath | Runtime | Purpose |
 |---|---|---|
 | `@hiai-gg/hiai-sdk` | Isomorphic | Unified root re-exports (wire contract + site contracts + compatibility helpers) |
-| `@hiai-gg/hiai-sdk/machine` | Isomorphic | Project Machine `0.1.0` protocol types, discovery, receipts, pin classification |
+| `@hiai-gg/hiai-sdk/machine` | Isomorphic | Project Machine `0.1.0` protocol types, discovery, receipts, pin classification (**wire-compatible with `@hiai-gg/project-machine-contract` at `f0bfc22` / `0.1.3`**) |
 | `@hiai-gg/hiai-sdk/contract` | Isomorphic | Canonical protocol contract & pure validation helpers |
 | `@hiai-gg/hiai-sdk/contracts` | Isomorphic | Zod schemas: `webs-store/1` storefronts, Studio templates/revisions, Discover, Directory, Travel, forms, consent, SEO, i18n, theme prefs (`THEME_STYLES`, `FONT_PRESET_IDS`, `SCROLLBAR_STYLES`, `EMOJI_PACK_IDS`) |
 | `@hiai-gg/hiai-sdk/geo` | Isomorphic | Zod geospatial schemas & WGS-84 spherical geodesic math |
